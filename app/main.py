@@ -1,3 +1,4 @@
+import time
 from fastapi import FastAPI
 from app.clients.geocoding import get_coordinates
 from app.clients.weather import get_weather
@@ -61,6 +62,8 @@ async def weather(city: str):
 
 @app.get("/community-snapshot")
 async def community_snapshot(city: str):
+    start_time = time.perf_counter()
+
     coordinates = await get_coordinates(city)
 
     if coordinates is None:
@@ -78,8 +81,15 @@ async def community_snapshot(city: str):
         coordinates["longitude"]
     )
 
+    end_time = time.perf_counter()
+    duration = end_time - start_time
+
     return {
         "location": coordinates,
         "weather": weather_data,
-        "air_quality": air_quality_data
+        "air_quality": air_quality_data,
+        "execution": {
+            "mode": "sequential",
+            "duration_seconds": round(duration, 3)
+        }
     }
