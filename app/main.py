@@ -1,4 +1,5 @@
 import time
+import asyncio
 from fastapi import FastAPI
 from app.clients.geocoding import get_coordinates
 from app.clients.weather import get_weather
@@ -71,14 +72,15 @@ async def community_snapshot(city: str):
             "error": f"Could not find location: {city}"
         }
 
-    weather_data = await get_weather(
-        coordinates["latitude"],
-        coordinates["longitude"]
-    )
-
-    air_quality_data = await get_air_quality(
-        coordinates["latitude"],
-        coordinates["longitude"]
+    weather_data, air_quality_data = await asyncio.gather(
+        get_weather(
+            coordinates["latitude"],
+            coordinates["longitude"]
+        ),
+        get_air_quality(
+            coordinates["latitude"],
+            coordinates["longitude"]
+        )
     )
 
     end_time = time.perf_counter()
@@ -89,7 +91,7 @@ async def community_snapshot(city: str):
         "weather": weather_data,
         "air_quality": air_quality_data,
         "execution": {
-            "mode": "sequential",
+            "mode": "concurrent",
             "duration_seconds": round(duration, 3)
         }
     }
