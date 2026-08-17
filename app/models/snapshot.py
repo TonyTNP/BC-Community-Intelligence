@@ -39,3 +39,4 @@ class CommunitySnapshot(BaseModel):
     weather: WeatherData
     air_quality: AirQualityData
     execution: ExecutionMetadata
+    summary: str

@@ -4,6 +4,7 @@ from fastapi import FastAPI, HTTPException
 from app.clients.geocoding import get_coordinates
 from app.clients.weather import get_weather
 from app.clients.air_quality import get_air_quality
+from app.services.summary import build_summary
 from app.models.snapshot import (
     AirQualityData,
     CommunitySnapshot,
@@ -98,6 +99,12 @@ async def community_snapshot(city: str):
         air_quality_data.get("status") == "available"
     ])
 
+    summary = build_summary(
+    coordinates["city"],
+    weather_data,
+    air_quality_data
+)
+
     # Step 4: Measure total execution time.
     end_time = time.perf_counter()
     duration = end_time - start_time
@@ -105,13 +112,14 @@ async def community_snapshot(city: str):
     # Step 5: Validate and standardize the final response
     # using our Pydantic models.
     return CommunitySnapshot(
-        location=LocationData(**coordinates),
-        weather=WeatherData(**weather_data),
-        air_quality=AirQualityData(**air_quality_data),
-        execution=ExecutionMetadata(
-            mode="concurrent",
-            duration_seconds=round(duration, 3),
-            services_requested=2,
-            services_available=services_available,
-        ),
-    )
+    location=LocationData(**coordinates),
+    weather=WeatherData(**weather_data),
+    air_quality=AirQualityData(**air_quality_data),
+    execution=ExecutionMetadata(
+        mode="concurrent",
+        duration_seconds=round(duration, 3),
+        services_requested=2,
+        services_available=services_available,
+    ),
+    summary=summary,
+)

@@ -85,9 +85,14 @@ def test_community_snapshot_success(monkeypatch):
     assert data["location"]["city"] == "Victoria"
     assert data["weather"]["status"] == "available"
     assert data["air_quality"]["status"] == "available"
+
     assert data["execution"]["mode"] == "concurrent"
     assert data["execution"]["services_requested"] == 2
     assert data["execution"]["services_available"] == 2
+
+    # Verify that the human-readable summary was generated.
+    assert "summary" in data
+    assert "Victoria" in data["summary"]
 
 
 def test_partial_service_failure(monkeypatch):
@@ -139,4 +144,11 @@ def test_partial_service_failure(monkeypatch):
 
     assert data["weather"]["status"] == "available"
     assert data["air_quality"]["status"] == "unavailable"
+
+    # Only the weather service succeeded.
     assert data["execution"]["services_available"] == 1
+
+    # The application should still generate a useful summary
+    # rather than failing the entire request.
+    assert "summary" in data
+    assert "unavailable" in data["summary"].lower()
