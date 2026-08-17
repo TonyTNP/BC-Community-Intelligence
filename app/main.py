@@ -83,6 +83,11 @@ async def community_snapshot(city: str):
         )
     )
 
+    services_available = sum([
+        weather_data.get("status") == "available",
+        air_quality_data.get("status") == "available"
+    ])
+
     end_time = time.perf_counter()
     duration = end_time - start_time
 
@@ -92,6 +97,8 @@ async def community_snapshot(city: str):
         "air_quality": air_quality_data,
         "execution": {
             "mode": "concurrent",
-            "duration_seconds": round(duration, 3)
+            "duration_seconds": round(duration, 3),
+            "services_requested": 2,
+            "services_available": services_available
         }
     }
