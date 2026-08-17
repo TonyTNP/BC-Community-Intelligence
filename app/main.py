@@ -1,9 +1,16 @@
 import time
 import asyncio
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from app.clients.geocoding import get_coordinates
 from app.clients.weather import get_weather
 from app.clients.air_quality import get_air_quality
+from app.models.snapshot import (
+    AirQualityData,
+    CommunitySnapshot,
+    ExecutionMetadata,
+    LocationData,
+    WeatherData,
+)
 
 app = FastAPI(
     title="BC Community Intelligence API",
@@ -31,9 +38,10 @@ async def location(city: str):
     coordinates = await get_coordinates(city)
 
     if coordinates is None:
-        return {
-            "error": f"Could not find location: {city}"
-        }
+        raise HTTPException(
+            status_code=404,
+            detail=f"Could not find location: {city}"
+        )
 
     return coordinates
 
@@ -42,36 +50,37 @@ async def weather(city: str):
     coordinates = await get_coordinates(city)
 
     if coordinates is None:
-        return {
-            "error": f"Could not find location: {city}"
-        }
+        raise HTTPException(
+            status_code=404,
+            detail=f"Could not find location: {city}"
+        )
 
     weather_data = await get_weather(
         coordinates["latitude"],
         coordinates["longitude"]
     )
 
-    if weather_data is None:
-        return {
-            "error": "Weather data is unavailable"
-        }
-
     return {
         "location": coordinates,
         "weather": weather_data
     }
 
-@app.get("/community-snapshot")
+@app.get("/community-snapshot", response_model=CommunitySnapshot)
 async def community_snapshot(city: str):
     start_time = time.perf_counter()
 
+    # Step 1: Resolve the city into coordinates.
+    # This must happen first because the other APIs need latitude/longitude.
     coordinates = await get_coordinates(city)
 
     if coordinates is None:
-        return {
-            "error": f"Could not find location: {city}"
-        }
+        raise HTTPException(
+            status_code=404,
+            detail=f"Could not find location: {city}"
+        )
 
+    # Step 2: Weather and air quality are independent,
+    # so execute both API calls concurrently.
     weather_data, air_quality_data = await asyncio.gather(
         get_weather(
             coordinates["latitude"],
@@ -83,22 +92,26 @@ async def community_snapshot(city: str):
         )
     )
 
+    # Step 3: Determine how many upstream services succeeded.
     services_available = sum([
         weather_data.get("status") == "available",
         air_quality_data.get("status") == "available"
     ])
 
+    # Step 4: Measure total execution time.
     end_time = time.perf_counter()
     duration = end_time - start_time
 
-    return {
-        "location": coordinates,
-        "weather": weather_data,
-        "air_quality": air_quality_data,
-        "execution": {
-            "mode": "concurrent",
-            "duration_seconds": round(duration, 3),
-            "services_requested": 2,
-            "services_available": services_available
-        }
-    }
+    # Step 5: Validate and standardize the final response
+    # using our Pydantic models.
+    return CommunitySnapshot(
+        location=LocationData(**coordinates),
+        weather=WeatherData(**weather_data),
+        air_quality=AirQualityData(**air_quality_data),
+        execution=ExecutionMetadata(
+            mode="concurrent",
+            duration_seconds=round(duration, 3),
+            services_requested=2,
+            services_available=services_available,
+        ),
+    )
