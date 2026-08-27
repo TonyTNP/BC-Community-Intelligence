@@ -14,16 +14,15 @@ from app.models.snapshot import (
 )
 
 app = FastAPI(
-    title="BC Community Intelligence API",
-    description="Multi-API automation platform for community information.",
-    version="0.1.0"
+    title="Community Compass API",
+    description="A multi-source community intelligence platform.",
+    version="0.2.0"
 )
-
 
 @app.get("/")
 def root():
     return {
-        "application": "BC Community Intelligence Platform",
+        "application": "Community Compass",
         "status": "running"
     }
 

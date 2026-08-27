@@ -8,3 +8,5 @@ __pycache__/
 .idea/
 *.iml
 .vscode/
+frontend/node_modules/
+frontend/dist/
