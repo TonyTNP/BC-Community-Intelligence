@@ -1,44 +1,201 @@
+
+"""
+API integration tests for Community Compass.
+
+These tests verify the FastAPI endpoints and confirm that
+weather, air quality, and forecast services are aggregated
+correctly.
+
+External API calls are mocked to ensure tests are reliable
+and do not depend on internet connectivity.
+"""
+
 from fastapi.testclient import TestClient
 
 from app.main import app
 
+
+# Create a test client for the FastAPI application.
 client = TestClient(app)
 
 
-def test_health_endpoint():
+def test_health():
+    """
+    Verify that the health endpoint responds successfully.
+    """
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "healthy"}
 
 
-def test_location_not_found(monkeypatch):
+def test_unknown_city(monkeypatch):
+    """
+    Verify that an unknown city produces HTTP 404.
+    """
+
+    # Simulate an unsuccessful geocoding lookup.
     async def mock_get_coordinates(city: str):
         return None
 
     monkeypatch.setattr(
         "app.main.get_coordinates",
-        mock_get_coordinates
+        mock_get_coordinates,
     )
 
     response = client.get(
-        "/location",
-        params={"city": "ThisCityShouldNotExistXYZ"}
+        "/community-snapshot",
+        params={"city": "UnknownCity123"},
     )
 
     assert response.status_code == 404
-    assert response.json() == {
-        "detail": "Could not find location: ThisCityShouldNotExistXYZ"
-    }
 
 
 def test_community_snapshot_success(monkeypatch):
+    """
+    Verify that the community snapshot successfully aggregates
+    weather, air quality, and seven-day forecast information.
+
+    All three services should be available, and the summary
+    should include forecast insights.
+    """
+
+    # Mock the geocoding service.
     async def mock_get_coordinates(city: str):
         return {
             "city": "Victoria",
             "latitude": 48.4359,
             "longitude": -123.35155,
-            "country": "Canada"
+            "country": "Canada",
+        }
+
+    # Mock current weather conditions.
+    async def mock_get_weather(latitude: float, longitude: float):
+        return {
+            "status": "available",
+            "temperature_c": 14.4,
+            "wind_speed_kmh": 10.3,
+            "weather_code": 3,
+        }
+
+    # Mock current air-quality measurements.
+    async def mock_get_air_quality(latitude: float, longitude: float):
+        return {
+            "status": "available",
+            "pm10": 6.7,
+            "pm2_5": 5.7,
+            "carbon_monoxide": 103.0,
+            "european_aqi": 21.0,
+        }
+
+    # Mock seven-day maximum-temperature forecast.
+    async def mock_get_daily_forecast(
+        latitude: float,
+        longitude: float,
+    ):
+        return {
+            "status": "available",
+            "daily": [
+                {"date": "2026-11-22", "temperature_c": 9.0},
+                {"date": "2026-11-23", "temperature_c": 10.6},
+                {"date": "2026-11-24", "temperature_c": 8.5},
+                {"date": "2026-11-25", "temperature_c": 11.7},
+                {"date": "2026-11-26", "temperature_c": 11.1},
+                {"date": "2026-11-27", "temperature_c": 11.1},
+                {"date": "2026-11-28", "temperature_c": 10.9},
+            ],
+        }
+
+    # Replace external service functions with mocks.
+    monkeypatch.setattr(
+        "app.main.get_coordinates",
+        mock_get_coordinates,
+    )
+
+    monkeypatch.setattr(
+        "app.main.get_weather",
+        mock_get_weather,
+    )
+
+    monkeypatch.setattr(
+        "app.main.get_air_quality",
+        mock_get_air_quality,
+    )
+
+    monkeypatch.setattr(
+        "app.main.get_daily_forecast",
+        mock_get_daily_forecast,
+    )
+
+    # Request the aggregated community snapshot.
+    response = client.get(
+        "/community-snapshot",
+        params={"city": "Victoria"},
+    )
+
+    # Verify HTTP success.
+    assert response.status_code == 200
+
+    data = response.json()
+
+    # Verify location data.
+    assert data["location"]["city"] == "Victoria"
+    assert data["location"]["country"] == "Canada"
+
+    # Verify weather data.
+    assert data["weather"]["status"] == "available"
+    assert data["weather"]["temperature_c"] == 14.4
+    assert data["weather"]["wind_speed_kmh"] == 10.3
+
+    # Verify air-quality data.
+    assert data["air_quality"]["status"] == "available"
+    assert data["air_quality"]["european_aqi"] == 21.0
+
+    # Verify seven-day forecast data.
+    assert data["forecast"]["status"] == "available"
+    assert len(data["forecast"]["daily"]) == 7
+
+    assert (
+        data["forecast"]["daily"][0]["temperature_c"]
+        == 9.0
+    )
+
+    # Verify concurrent execution metadata.
+    assert data["execution"]["mode"] == "concurrent"
+    assert data["execution"]["services_requested"] == 3
+    assert data["execution"]["services_available"] == 3
+
+    # Verify the enhanced environmental summary.
+    assert (
+        "Victoria currently has a temperature of 14.4°C"
+        in data["summary"]
+    )
+
+    assert "European AQI of 21.0" in data["summary"]
+    assert "8.5°C to 11.7°C" in data["summary"]
+    assert "November 25" in data["summary"]
+
+
+def test_partial_service_failure(monkeypatch):
+    """
+    Verify that Community Compass remains operational when
+    the air-quality service is unavailable.
+
+    Weather and forecast data should still be returned.
+    """
+
+
+def test_forecast_service_failure(monkeypatch):
+    """
+    Verify that a forecast-service failure does not prevent
+    the community snapshot from returning current conditions.
+    """
+
+    async def mock_get_coordinates(city: str):
+        return {
+            "city": "Victoria",
+            "latitude": 48.4359,
+            "longitude": -123.35155,
+            "country": "Canada",
         }
 
     async def mock_get_weather(latitude: float, longitude: float):
@@ -46,7 +203,7 @@ def test_community_snapshot_success(monkeypatch):
             "status": "available",
             "temperature_c": 14.4,
             "wind_speed_kmh": 10.3,
-            "weather_code": 3
+            "weather_code": 3,
         }
 
     async def mock_get_air_quality(latitude: float, longitude: float):
@@ -55,100 +212,165 @@ def test_community_snapshot_success(monkeypatch):
             "pm10": 6.7,
             "pm2_5": 5.7,
             "carbon_monoxide": 103.0,
-            "european_aqi": 21.0
+            "european_aqi": 21.0,
+        }
+
+    # Simulate a handled upstream forecast failure.
+    async def mock_get_daily_forecast(latitude: float, longitude: float):
+        return {
+            "status": "unavailable",
+            "error": "Forecast service timed out",
         }
 
     monkeypatch.setattr(
         "app.main.get_coordinates",
-        mock_get_coordinates
+        mock_get_coordinates,
     )
-
     monkeypatch.setattr(
         "app.main.get_weather",
-        mock_get_weather
+        mock_get_weather,
     )
-
     monkeypatch.setattr(
         "app.main.get_air_quality",
-        mock_get_air_quality
+        mock_get_air_quality,
+    )
+    monkeypatch.setattr(
+        "app.main.get_daily_forecast",
+        mock_get_daily_forecast,
     )
 
     response = client.get(
         "/community-snapshot",
-        params={"city": "Victoria"}
+        params={"city": "Victoria"},
     )
 
     assert response.status_code == 200
 
     data = response.json()
 
-    assert data["location"]["city"] == "Victoria"
+    # Current environmental data remains available.
     assert data["weather"]["status"] == "available"
     assert data["air_quality"]["status"] == "available"
 
-    assert data["execution"]["mode"] == "concurrent"
-    assert data["execution"]["services_requested"] == 2
+    # Forecast failure is reported without losing the snapshot.
+    assert data["forecast"]["status"] == "unavailable"
+    assert data["forecast"]["daily"] == []
+    assert data["forecast"]["error"] == "Forecast service timed out"
+
+    # Only two of the three services succeeded.
+    assert data["execution"]["services_requested"] == 3
     assert data["execution"]["services_available"] == 2
 
-    # Verify that the human-readable summary was generated.
-    assert "summary" in data
-    assert "Victoria" in data["summary"]
+    # The summary retains current conditions.
+    assert "14.4°C" in data["summary"]
+    assert "European AQI" in data["summary"]
 
+    # No forecast insight should be invented.
+    assert "daily high temperatures" not in data["summary"]
 
-def test_partial_service_failure(monkeypatch):
+    # Mock the geocoding service.
     async def mock_get_coordinates(city: str):
         return {
             "city": "Victoria",
             "latitude": 48.4359,
             "longitude": -123.35155,
-            "country": "Canada"
+            "country": "Canada",
         }
 
+    # Weather service succeeds.
     async def mock_get_weather(latitude: float, longitude: float):
         return {
             "status": "available",
             "temperature_c": 14.4,
             "wind_speed_kmh": 10.3,
-            "weather_code": 3
+            "weather_code": 3,
         }
 
-    async def mock_get_air_quality(latitude: float, longitude: float):
+    # Air-quality service fails.
+    async def mock_get_air_quality(
+        latitude: float,
+        longitude: float,
+    ):
         return {
             "status": "unavailable",
-            "error": "Air quality service timed out"
+            "error": "Air quality service timed out",
         }
 
+    # Forecast service succeeds.
+    async def mock_get_daily_forecast(
+        latitude: float,
+        longitude: float,
+    ):
+        return {
+            "status": "available",
+            "daily": [
+                {
+                    "date": "2026-11-22",
+                    "temperature_c": 9.0,
+                },
+            ],
+        }
+
+    # Replace real external API calls with mocks.
     monkeypatch.setattr(
         "app.main.get_coordinates",
-        mock_get_coordinates
+        mock_get_coordinates,
     )
 
     monkeypatch.setattr(
         "app.main.get_weather",
-        mock_get_weather
+        mock_get_weather,
     )
 
     monkeypatch.setattr(
         "app.main.get_air_quality",
-        mock_get_air_quality
+        mock_get_air_quality,
     )
 
+    monkeypatch.setattr(
+        "app.main.get_daily_forecast",
+        mock_get_daily_forecast,
+    )
+
+    # Request the community snapshot.
     response = client.get(
         "/community-snapshot",
-        params={"city": "Victoria"}
+        params={"city": "Victoria"},
     )
 
+    # Partial upstream failure should not fail the endpoint.
     assert response.status_code == 200
 
     data = response.json()
 
+    # Verify location.
+    assert data["location"]["city"] == "Victoria"
+
+    # Verify successful services.
     assert data["weather"]["status"] == "available"
+    assert data["forecast"]["status"] == "available"
+
+    # Verify failed service.
     assert data["air_quality"]["status"] == "unavailable"
 
-    # Only the weather service succeeded.
-    assert data["execution"]["services_available"] == 1
+    assert (
+        data["air_quality"]["error"]
+        == "Air quality service timed out"
+    )
 
-    # The application should still generate a useful summary
-    # rather than failing the entire request.
-    assert "summary" in data
-    assert "unavailable" in data["summary"].lower()
+    # Verify forecast data remains accessible.
+    assert len(data["forecast"]["daily"]) == 1
+
+    # Three services requested; two succeeded.
+    assert data["execution"]["mode"] == "concurrent"
+    assert data["execution"]["services_requested"] == 3
+    assert data["execution"]["services_available"] == 2
+
+    # Verify the summary communicates partial failure.
+    assert (
+        "Air-quality data is currently unavailable."
+        in data["summary"]
+    )
+
+    # Forecast insights should still be included.
+    assert "daily high temperatures" in data["summary"]

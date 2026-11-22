@@ -1,6 +1,11 @@
-import { useState } from "react";
+
+import { useRef, useState } from "react";
+import TemperatureChart from "./components/charts/TemperatureChart";
 import "./App.css";
 
+/**
+ * Combined environmental data returned by FastAPI.
+ */
 type Snapshot = {
   location: {
     city: string;
@@ -14,7 +19,7 @@ type Snapshot = {
     temperature_c: number | null;
     wind_speed_kmh: number | null;
     weather_code: number | null;
-    error?: string | null;
+    error: string | null;
   };
 
   air_quality: {
@@ -23,11 +28,20 @@ type Snapshot = {
     pm2_5: number | null;
     carbon_monoxide: number | null;
     european_aqi: number | null;
-    error?: string | null;
+    error: string | null;
   };
 
+  forecast: {
+    status: "available" | "unavailable";
+    daily: {
+      date: string;
+      temperature_c: number;
+    }[];
+    error: string | null;
+  } | null;
+
   execution: {
-    mode: string;
+    mode: "sequential" | "concurrent";
     duration_seconds: number;
     services_requested: number;
     services_available: number;
@@ -36,49 +50,77 @@ type Snapshot = {
   summary: string;
 };
 
-/*
- * Converts the numerical weather code returned by the API
- * into something meaningful to the user.
- */
-function getWeatherDescription(code: number | null) {
-  if (code === null) return "Unavailable";
+const API_BASE_URL = "http://127.0.0.1:8000";
 
-  if (code === 0) return "Clear";
-  if (code <= 3) return "Partly cloudy";
-  if (code <= 48) return "Foggy";
-  if (code <= 67) return "Rain";
-  if (code <= 77) return "Snow";
-  if (code <= 82) return "Rain showers";
-  if (code <= 86) return "Snow showers";
-  if (code >= 95) return "Thunderstorms";
+/**
+ * Convert Open-Meteo weather codes into readable descriptions.
+ */
+function getWeatherDescription(code: number | null): string {
+  if (code === null) return "Conditions unavailable";
+
+  if (code === 0) return "Clear sky";
+  if (code === 1) return "Mainly clear";
+  if (code === 2) return "Partly cloudy";
+  if (code === 3) return "Overcast";
+
+  if ([45, 48].includes(code)) return "Foggy";
+
+  if ([51, 53, 55, 56, 57].includes(code)) {
+    return "Drizzle";
+  }
+
+  if ([61, 63, 65, 66, 67].includes(code)) {
+    return "Rainy";
+  }
+
+  if ([71, 73, 75, 77, 85, 86].includes(code)) {
+    return "Snowy";
+  }
+
+  if ([80, 81, 82].includes(code)) {
+    return "Rain showers";
+  }
+
+  if ([95, 96, 99].includes(code)) {
+    return "Thunderstorms";
+  }
 
   return "Mixed conditions";
 }
 
-/*
- * Selects a simple visual indicator for the
- * current weather conditions.
+/**
+ * Select a weather icon based on the weather code.
  */
-function getWeatherIcon(code: number | null) {
-  if (code === null) return "—";
+function getWeatherIcon(code: number | null): string {
+  if (code === null) return "🌡️";
 
-  if (code === 0) return "☀️";
-  if (code <= 3) return "⛅";
-  if (code <= 48) return "🌫️";
-  if (code <= 67) return "🌧️";
-  if (code <= 77) return "❄️";
-  if (code <= 82) return "🌦️";
-  if (code <= 86) return "🌨️";
-  if (code >= 95) return "⛈️";
+  if (code === 0 || code === 1) return "☀️";
+  if (code === 2) return "🌤️";
+  if (code === 3) return "☁️";
+
+  if ([45, 48].includes(code)) return "🌫️";
+
+  if (
+    [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)
+  ) {
+    return "🌧️";
+  }
+
+  if ([71, 73, 75, 77, 85, 86].includes(code)) {
+    return "❄️";
+  }
+
+  if ([95, 96, 99].includes(code)) {
+    return "⛈️";
+  }
 
   return "🌤️";
 }
 
-/*
- * Converts the European AQI value into
- * a human-readable air-quality category.
+/**
+ * Classify the European Air Quality Index.
  */
-function getAirQualityLabel(aqi: number | null) {
+function getAirQualityDescription(aqi: number | null): string {
   if (aqi === null) return "Unavailable";
 
   if (aqi <= 20) return "Good";
@@ -90,289 +132,316 @@ function getAirQualityLabel(aqi: number | null) {
   return "Extremely poor";
 }
 
-/*
- * Provides a visual indicator for air quality.
+/**
+ * Format a numeric measurement and its unit.
  */
-function getAirQualityIcon(aqi: number | null) {
-  if (aqi === null) return "—";
+function formatMeasurement(
+  value: number | null,
+  unit: string,
+  digits = 1
+): string {
+  if (value === null || !Number.isFinite(value)) {
+    return "Unavailable";
+  }
 
-  if (aqi <= 20) return "🍃";
-  if (aqi <= 40) return "🌿";
-  if (aqi <= 60) return "😐";
-  if (aqi <= 80) return "😷";
-  if (aqi <= 100) return "⚠️";
-
-  return "🚨";
+  return `${value.toFixed(digits)}${unit}`;
 }
 
-function App() {
+export default function App() {
   const [city, setCity] = useState("");
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
-  /*
-   * Sends the city entered by the user to our FastAPI backend.
+  // Used to ignore responses from outdated searches.
+  const searchIdRef = useRef(0);
+
+  /**
+   * Fetch the complete community snapshot using one API request.
    */
   async function handleSearch() {
-    const trimmedCity = city.trim();
+    const requestedCity = city.trim();
 
-    if (!trimmedCity) {
-      setError("Enter a community to search.");
+    if (!requestedCity) {
+      setError("Please enter a city to explore.");
       return;
     }
 
+    const searchId = ++searchIdRef.current;
+
     setLoading(true);
-    setError("");
+    setError(null);
+    setSnapshot(null);
 
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/community-snapshot?city=${encodeURIComponent(
-          trimmedCity
+        `${API_BASE_URL}/community-snapshot?city=${encodeURIComponent(
+          requestedCity
         )}`
       );
 
       if (!response.ok) {
         if (response.status === 404) {
-          throw new Error(`Could not find "${trimmedCity}".`);
+          throw new Error(
+            `We couldn't find "${requestedCity}". Please try another city.`
+          );
         }
 
         throw new Error(
-          "The community service is temporarily unavailable."
+          "Unable to retrieve community data. Please try again."
         );
       }
 
       const data: Snapshot = await response.json();
 
-      setSnapshot(data);
-    } catch (err) {
-      setSnapshot(null);
-
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError("Something went wrong.");
+      // Prevent an older search from overwriting a newer result.
+      if (searchId !== searchIdRef.current) {
+        return;
       }
+
+      setSnapshot(data);
+    } catch (caughtError) {
+      if (searchId !== searchIdRef.current) {
+        return;
+      }
+
+      setError(
+        caughtError instanceof Error
+          ? caughtError.message
+          : "An unexpected error occurred."
+      );
     } finally {
-      setLoading(false);
+      if (searchId === searchIdRef.current) {
+        setLoading(false);
+      }
     }
   }
 
-  /*
-   * Clears the current search and dashboard.
+  /**
+   * Reset the dashboard and invalidate pending searches.
    */
   function handleClear() {
+    searchIdRef.current += 1;
+
     setCity("");
     setSnapshot(null);
-    setError("");
+    setError(null);
+    setLoading(false);
   }
 
-  /*
-   * Allows the user to press Enter instead of
-   * clicking the Search button.
-   */
-  function handleKeyDown(
-    event: React.KeyboardEvent<HTMLInputElement>
-  ) {
-    if (event.key === "Enter") {
-      handleSearch();
-    }
-  }
+  const weather = snapshot?.weather;
+  const airQuality = snapshot?.air_quality;
+  const forecast = snapshot?.forecast;
 
   return (
-    <main className="app-shell">
-
-      {/* HERO / SEARCH SECTION */}
-
-      <section className="hero">
+    <div className="app-shell">
+      {/* HERO */}
+      <header className="hero">
         <p className="eyebrow">COMMUNITY COMPASS</p>
 
-        <h1>Know what matters in your community.</h1>
+        <h1>
+          Understand your community,
+          <br />
+          one insight at a time.
+        </h1>
 
         <p className="hero-copy">
-          Search a city to get a clear snapshot of local weather,
-          air quality, and community conditions in one place.
+          Explore current weather, air quality, and upcoming
+          temperature trends for communities across Canada.
         </p>
 
-        <div className="search-row">
+        {/* SEARCH */}
+        <form
+          className="search-row"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleSearch();
+          }}
+        >
           <input
             type="text"
             value={city}
             onChange={(event) => setCity(event.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Search a community..."
-            aria-label="Search a community"
+            placeholder="Search a Canadian city..."
+            aria-label="City"
           />
+
+          <button type="submit" disabled={loading}>
+            {loading ? "Exploring..." : "Explore"}
+          </button>
 
           <button
             type="button"
-            onClick={handleSearch}
-            disabled={loading}
+            className="clear-button"
+            onClick={handleClear}
+            disabled={!city && !snapshot && !error && !loading}
           >
-            {loading ? "Searching..." : "Search"}
+            Clear
           </button>
-
-          {snapshot && (
-            <button
-              type="button"
-              className="clear-button"
-              onClick={handleClear}
-            >
-              Clear
-            </button>
-          )}
-        </div>
+        </form>
 
         {error && (
-          <p className="error-message">{error}</p>
+          <p className="error-message" role="alert">
+            {error}
+          </p>
         )}
-      </section>
+      </header>
 
-      {/* DASHBOARD - ONLY DISPLAY AFTER A SUCCESSFUL SEARCH */}
+      {/* DASHBOARD */}
+      <main className="dashboard">
+        {!snapshot && !loading && !error && (
+          <section className="welcome-section">
+            <h2>Explore environmental intelligence</h2>
 
-      {snapshot && (
-        <section className="dashboard">
-
-          {/* LOCATION */}
-
-          <div className="location-heading">
-            <div>
-              <p className="section-label">
-                CURRENT COMMUNITY
-              </p>
-
-              <h2>
-                {snapshot.location.city},{" "}
-                {snapshot.location.country}
-              </h2>
-            </div>
-
-            <p className="updated-text">
-              Updated in{" "}
-              {snapshot.execution.duration_seconds}s
+            <p>
+              Search for a community to view current conditions,
+              air-quality measurements, and a seven-day temperature
+              outlook.
             </p>
-          </div>
+          </section>
+        )}
 
-          {/* WEATHER + AIR QUALITY CARDS */}
+        {loading && (
+          <section className="loading-section" role="status">
+            <p>Gathering environmental intelligence...</p>
+          </section>
+        )}
 
-          <div className="card-grid">
+        {snapshot && (
+          <>
+            {/* LOCATION */}
+            <section className="location-heading">
+              <div>
+                <p className="section-label">COMMUNITY OVERVIEW</p>
 
-            {/* ========================= */}
-            {/* WEATHER CARD STARTS HERE */}
-            {/* ========================= */}
+                <h2>
+                  {snapshot.location.city}
+                  {snapshot.location.country
+                    ? `, ${snapshot.location.country}`
+                    : ""}
+                </h2>
 
-            <article className="data-card">
-              <div className="card-header">
-                <p className="card-label">Weather</p>
-
-                <span
-                  className="status-icon"
-                  aria-hidden="true"
-                >
-                  {getWeatherIcon(
-                    snapshot.weather.weather_code
-                  )}
-                </span>
-              </div>
-
-              {snapshot.weather.status === "available" ? (
-                <>
-                  <p className="primary-value">
-                    {snapshot.weather.temperature_c}°C
-                  </p>
-
-                  <p className="condition-label">
-                    {getWeatherDescription(
-                      snapshot.weather.weather_code
-                    )}
-                  </p>
-
-                  <p className="secondary-value">
-                    Wind{" "}
-                    {snapshot.weather.wind_speed_kmh} km/h
-                  </p>
-                </>
-              ) : (
-                <div className="unavailable-state">
-                  <p className="condition-label">
-                    Weather unavailable
-                  </p>
-
-                  <p className="secondary-value">
-                    {snapshot.weather.error ??
-                      "Unable to retrieve current conditions."}
-                  </p>
-                </div>
-              )}
-            </article>
-
-            {/* ========================= */}
-            {/* AIR QUALITY CARD STARTS */}
-            {/* ========================= */}
-
-            <article className="data-card">
-              <div className="card-header">
-                <p className="card-label">
-                  Air Quality
+                <p className="updated-text">
+                  Current environmental conditions and forecast
+                  insights.
                 </p>
-
-                <span
-                  className="status-icon"
-                  aria-hidden="true"
-                >
-                  {getAirQualityIcon(
-                    snapshot.air_quality.european_aqi
-                  )}
-                </span>
               </div>
+            </section>
 
-              {snapshot.air_quality.status ===
-              "available" ? (
-                <>
-                  <p className="primary-value">
-                    {getAirQualityLabel(
-                      snapshot.air_quality.european_aqi
-                    )}
-                  </p>
+            {/* WEATHER AND AIR QUALITY */}
+            <section className="card-grid">
+              <article className="data-card">
+                <div className="card-header">
+                  <p className="card-label">CURRENT WEATHER</p>
 
-                  <p className="condition-label">
-                    AQI{" "}
-                    {snapshot.air_quality.european_aqi}
-                  </p>
-
-                  <p className="secondary-value">
-                    PM2.5{" "}
-                    {snapshot.air_quality.pm2_5} µg/m³
-                  </p>
-                </>
-              ) : (
-                <div className="unavailable-state">
-                  <p className="condition-label">
-                    Air quality unavailable
-                  </p>
-
-                  <p className="secondary-value">
-                    {snapshot.air_quality.error ??
-                      "Unable to retrieve air-quality data."}
-                  </p>
+                  <span className="status-icon" aria-hidden="true">
+                    {getWeatherIcon(weather?.weather_code ?? null)}
+                  </span>
                 </div>
+
+                {weather?.status === "available" ? (
+                  <>
+                    <h3 className="primary-value">
+                      {formatMeasurement(
+                        weather.temperature_c,
+                        "°C"
+                      )}
+                    </h3>
+
+                    <p className="condition-label">
+                      {getWeatherDescription(weather.weather_code)}
+                    </p>
+
+                    <p className="secondary-value">
+                      Wind speed:{" "}
+                      {formatMeasurement(
+                        weather.wind_speed_kmh,
+                        " km/h"
+                      )}
+                    </p>
+                  </>
+                ) : (
+                  <div className="unavailable-state">
+                    <p className="secondary-value">
+                      Weather data is temporarily unavailable.
+                    </p>
+                  </div>
+                )}
+              </article>
+
+              <article className="data-card">
+                <div className="card-header">
+                  <p className="card-label">AIR QUALITY</p>
+
+                  <span className="status-icon" aria-hidden="true">
+                    🍃
+                  </span>
+                </div>
+
+                {airQuality?.status === "available" ? (
+                  <>
+                    <h3 className="primary-value">
+                      {getAirQualityDescription(
+                        airQuality.european_aqi
+                      )}
+                    </h3>
+
+                    <p className="condition-label">
+                      European AQI:{" "}
+                      {airQuality.european_aqi ?? "Unavailable"}
+                    </p>
+
+                    <p className="secondary-value">
+                      PM2.5:{" "}
+                      {formatMeasurement(
+                        airQuality.pm2_5,
+                        " µg/m³"
+                      )}
+                    </p>
+                  </>
+                ) : (
+                  <div className="unavailable-state">
+                    <p className="secondary-value">
+                      Air-quality data is temporarily unavailable.
+                    </p>
+                  </div>
+                )}
+              </article>
+            </section>
+
+            {/* COMMUNITY SUMMARY */}
+            <section className="summary-card">
+              <p className="section-label">COMMUNITY SNAPSHOT</p>
+
+              <h2>Your environmental outlook</h2>
+
+              <p>{snapshot.summary}</p>
+            </section>
+
+            {/* SEVEN-DAY TEMPERATURE FORECAST */}
+            {forecast?.status === "available" &&
+              forecast.daily.length > 0 && (
+                <TemperatureChart data={forecast.daily} />
               )}
-            </article>
-          </div>
 
-          {/* COMMUNITY SUMMARY */}
+            {forecast?.status === "unavailable" && (
+              <p className="forecast-error" role="status">
+                The seven-day temperature forecast is temporarily
+                unavailable. Current environmental information
+                remains available above.
+              </p>
+            )}
 
-          <article className="summary-card">
-            <p className="card-label">
-              Community Snapshot
-            </p>
-
-            <p>{snapshot.summary}</p>
-          </article>
-        </section>
-      )}
-    </main>
+            {/* DATA ATTRIBUTION */}
+            <footer className="dashboard-footer">
+              <p>
+                Data provided by Open-Meteo. Environmental
+                information is subject to updates.
+              </p>
+            </footer>
+          </>
+        )}
+      </main>
+    </div>
   );
 }
-
-export default App;

@@ -34,9 +34,28 @@ class ExecutionMetadata(BaseModel):
     services_available: int = Field(ge=0)
 
 
+class DailyForecastData(BaseModel):
+    """A single day's forecast maximum temperature."""
+
+    date: str
+    temperature_c: float
+
+
+class ForecastData(BaseModel):
+    """Forecast information included in a community snapshot."""
+
+    status: Literal["available", "unavailable"]
+    daily: list[DailyForecastData] = Field(default_factory=list)
+    error: str | None = None
+
+
+
 class CommunitySnapshot(BaseModel):
+    """Combined environmental intelligence for a community."""
+
     location: LocationData
     weather: WeatherData
     air_quality: AirQualityData
+    forecast: ForecastData | None = None
     execution: ExecutionMetadata
     summary: str
