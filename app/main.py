@@ -2,7 +2,7 @@ import time
 import asyncio
 from fastapi import FastAPI, HTTPException
 from app.clients.geocoding import get_coordinates
-from app.clients.weather import get_weather
+from app.clients.weather import get_weather, get_daily_forecast
 from app.clients.air_quality import get_air_quality
 from app.services.summary import build_summary
 from app.models.snapshot import (
@@ -13,6 +13,8 @@ from app.models.snapshot import (
     WeatherData,
 )
 from fastapi.middleware.cors import CORSMiddleware
+
+from app.models.forecast import TemperatureForecastResponse
 
 app = FastAPI(
     title="Community Compass API",
@@ -133,3 +135,56 @@ async def community_snapshot(city: str):
     ),
     summary=summary,
 )
+
+
+@app.get("/forecast", response_model=TemperatureForecastResponse)
+async def forecast(city: str):
+    """
+    Retrieve a seven-day maximum-temperature forecast for a city.
+
+    The endpoint resolves the requested city into coordinates,
+    retrieves daily temperature forecasts from Open-Meteo,
+    and validates the response using a Pydantic model.
+
+    Args:
+        city: Name of the city to retrieve forecast data for.
+
+    Returns:
+        TemperatureForecastResponse containing location information
+        and seven daily maximum-temperature forecasts.
+
+    Raises:
+        HTTPException: 404 if the city cannot be resolved.
+        HTTPException: 503 if the forecast service is unavailable.
+    """
+
+    # Step 1: Resolve the city into geographic coordinates.
+    coordinates = await get_coordinates(city)
+
+    if coordinates is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Could not find location: {city}",
+        )
+
+    # Step 2: Request daily temperature forecasts.
+    forecast_data = await get_daily_forecast(
+        coordinates["latitude"],
+        coordinates["longitude"],
+    )
+
+    # Step 3: Handle upstream forecast service failures.
+    if forecast_data.get("status") != "available":
+        raise HTTPException(
+            status_code=503,
+            detail=forecast_data.get(
+                "error",
+                "Forecast service unavailable",
+            ),
+        )
+
+    # Step 4: Validate and standardize the API response.
+    return TemperatureForecastResponse(
+        location=LocationData(**coordinates),
+        daily=forecast_data["daily"],
+    )
