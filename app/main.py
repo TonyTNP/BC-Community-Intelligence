@@ -1,3 +1,4 @@
+import os
 import time
 import asyncio
 from fastapi import FastAPI, HTTPException
@@ -22,14 +23,31 @@ app = FastAPI(
     description="A multi-source community intelligence platform.",
     version="0.2.0"
 )
+
+# Configure which frontend origins can access the API.
+# In production, CORS_ORIGINS will contain the deployed Vercel URL.
+DEFAULT_CORS_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]
+
+configured_origins = os.getenv("CORS_ORIGINS", "")
+
+allowed_origins = (
+    [
+        origin.strip().rstrip("/")
+        for origin in configured_origins.split(",")
+        if origin.strip()
+    ]
+    if configured_origins.strip()
+    else DEFAULT_CORS_ORIGINS
+)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_origins=allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET"],
     allow_headers=["*"],
 )
 
