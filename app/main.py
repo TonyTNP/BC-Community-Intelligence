@@ -9,6 +9,7 @@ from app.models.snapshot import (
     AirQualityData,
     CommunitySnapshot,
     ExecutionMetadata,
+    ForecastData,
     LocationData,
     WeatherData,
 )
@@ -93,30 +94,23 @@ async def community_snapshot(city: str):
         )
 
     # Step 2: Weather and air quality are independent,
-    # so execute both API calls concurrently.
-    weather_data, air_quality_data = await asyncio.gather(
-        get_weather(
-            coordinates["latitude"],
-            coordinates["longitude"]
-        ),
-        get_air_quality(
-            coordinates["latitude"],
-            coordinates["longitude"]
-        )
+    # Fetch all three environmental datasets concurrently.
+    weather_data, air_quality_data, forecast_data = await asyncio.gather(
+        get_weather(coordinates["latitude"], coordinates["longitude"]),
+        get_air_quality(coordinates["latitude"], coordinates["longitude"]),
+        get_daily_forecast(coordinates["latitude"], coordinates["longitude"]),
     )
-
     # Step 3: Determine how many upstream services succeeded.
-    services_available = sum([
-        weather_data.get("status") == "available",
-        air_quality_data.get("status") == "available"
-    ])
-
+    services_available = sum(
+    data.get("status") == "available"
+    for data in (weather_data, air_quality_data, forecast_data)
+)
     summary = build_summary(
     coordinates["city"],
     weather_data,
-    air_quality_data
+    air_quality_data,
+    forecast_data,
 )
-
     # Step 4: Measure total execution time.
     end_time = time.perf_counter()
     duration = end_time - start_time
@@ -127,10 +121,11 @@ async def community_snapshot(city: str):
     location=LocationData(**coordinates),
     weather=WeatherData(**weather_data),
     air_quality=AirQualityData(**air_quality_data),
+    forecast=ForecastData(**forecast_data),
     execution=ExecutionMetadata(
         mode="concurrent",
         duration_seconds=round(duration, 3),
-        services_requested=2,
+        services_requested=3,
         services_available=services_available,
     ),
     summary=summary,
