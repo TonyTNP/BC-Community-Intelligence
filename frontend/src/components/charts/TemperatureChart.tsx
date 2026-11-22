@@ -102,7 +102,7 @@ export default function TemperatureChart({
         <div>
           <p className="card-label">Temperature Forecast</p>
           <h3 className="analytics-card-title">
-            Daily temperature outlook
+            Daily high temperature outlook
           </h3>
         </div>
 
@@ -110,7 +110,7 @@ export default function TemperatureChart({
       </div>
 
       <p className="analytics-description">
-        Forecast temperatures for the selected community.
+        Forecast daily maximum temperatures over the next seven days.
       </p>
 
       <div

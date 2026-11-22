@@ -4,10 +4,7 @@ import TemperatureChart from "./components/charts/TemperatureChart";
 import "./App.css";
 
 /**
- * Environmental data returned by the Community Compass API.
- *
- * The backend now aggregates weather, air quality, and forecast
- * information into a single community snapshot response.
+ * Combined environmental data returned by FastAPI.
  */
 type Snapshot = {
   location: {
@@ -56,7 +53,7 @@ type Snapshot = {
 const API_BASE_URL = "http://127.0.0.1:8000";
 
 /**
- * Translate Open-Meteo weather codes into readable conditions.
+ * Convert Open-Meteo weather codes into readable descriptions.
  */
 function getWeatherDescription(code: number | null): string {
   if (code === null) return "Conditions unavailable";
@@ -92,7 +89,7 @@ function getWeatherDescription(code: number | null): string {
 }
 
 /**
- * Select an appropriate weather icon.
+ * Select a weather icon based on the weather code.
  */
 function getWeatherIcon(code: number | null): string {
   if (code === null) return "🌡️";
@@ -136,7 +133,7 @@ function getAirQualityDescription(aqi: number | null): string {
 }
 
 /**
- * Format numeric measurements consistently.
+ * Format a numeric measurement and its unit.
  */
 function formatMeasurement(
   value: number | null,
@@ -156,16 +153,11 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  /**
-   * Prevent older API responses from replacing newer search results.
-   */
+  // Used to ignore responses from outdated searches.
   const searchIdRef = useRef(0);
 
   /**
-   * Retrieve the complete community snapshot from FastAPI.
-   *
-   * The backend fetches weather, air quality, and forecast data
-   * concurrently. React only needs one request.
+   * Fetch the complete community snapshot using one API request.
    */
   async function handleSearch() {
     const requestedCity = city.trim();
@@ -202,7 +194,7 @@ export default function App() {
 
       const data: Snapshot = await response.json();
 
-      // Ignore an outdated response if another search has started.
+      // Prevent an older search from overwriting a newer result.
       if (searchId !== searchIdRef.current) {
         return;
       }
@@ -226,7 +218,7 @@ export default function App() {
   }
 
   /**
-   * Clear the search and invalidate any outstanding request.
+   * Reset the dashboard and invalidate pending searches.
    */
   function handleClear() {
     searchIdRef.current += 1;
@@ -243,57 +235,59 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      {/* HERO */}
       <header className="hero">
-        <div className="hero-content">
-          <p className="eyebrow">COMMUNITY COMPASS</p>
+        <p className="eyebrow">COMMUNITY COMPASS</p>
 
-          <h1>
-            Understand your community,
-            <br />
-            one insight at a time.
-          </h1>
+        <h1>
+          Understand your community,
+          <br />
+          one insight at a time.
+        </h1>
 
-          <p className="hero-description">
-            Explore current weather, air quality, and upcoming
-            temperature trends for communities across Canada.
-          </p>
+        <p className="hero-copy">
+          Explore current weather, air quality, and upcoming
+          temperature trends for communities across Canada.
+        </p>
 
-          <form
-            className="search-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void handleSearch();
-            }}
+        {/* SEARCH */}
+        <form
+          className="search-row"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleSearch();
+          }}
+        >
+          <input
+            type="text"
+            value={city}
+            onChange={(event) => setCity(event.target.value)}
+            placeholder="Search a Canadian city..."
+            aria-label="City"
+          />
+
+          <button type="submit" disabled={loading}>
+            {loading ? "Exploring..." : "Explore"}
+          </button>
+
+          <button
+            type="button"
+            className="clear-button"
+            onClick={handleClear}
+            disabled={!city && !snapshot && !error && !loading}
           >
-            <input
-              type="text"
-              value={city}
-              onChange={(event) => setCity(event.target.value)}
-              placeholder="Search a Canadian city..."
-              aria-label="City"
-            />
+            Clear
+          </button>
+        </form>
 
-            <button type="submit" disabled={loading}>
-              {loading ? "Exploring..." : "Explore"}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleClear}
-              disabled={!city && !snapshot && !error && !loading}
-            >
-              Clear
-            </button>
-          </form>
-
-          {error && (
-            <p className="error-message" role="alert">
-              {error}
-            </p>
-          )}
-        </div>
+        {error && (
+          <p className="error-message" role="alert">
+            {error}
+          </p>
+        )}
       </header>
 
+      {/* DASHBOARD */}
       <main className="dashboard">
         {!snapshot && !loading && !error && (
           <section className="welcome-section">
@@ -315,9 +309,10 @@ export default function App() {
 
         {snapshot && (
           <>
+            {/* LOCATION */}
             <section className="location-heading">
               <div>
-                <p className="eyebrow">COMMUNITY OVERVIEW</p>
+                <p className="section-label">COMMUNITY OVERVIEW</p>
 
                 <h2>
                   {snapshot.location.city}
@@ -326,37 +321,38 @@ export default function App() {
                     : ""}
                 </h2>
 
-                <p>
+                <p className="updated-text">
                   Current environmental conditions and forecast
                   insights.
                 </p>
               </div>
             </section>
 
-            <section className="metrics-grid">
-              <article className="metric-card">
-                <div className="metric-card-header">
-                  <p className="eyebrow">CURRENT WEATHER</p>
+            {/* WEATHER AND AIR QUALITY */}
+            <section className="card-grid">
+              <article className="data-card">
+                <div className="card-header">
+                  <p className="card-label">CURRENT WEATHER</p>
 
-                  <span className="metric-icon" aria-hidden="true">
+                  <span className="status-icon" aria-hidden="true">
                     {getWeatherIcon(weather?.weather_code ?? null)}
                   </span>
                 </div>
 
                 {weather?.status === "available" ? (
                   <>
-                    <h3 className="metric-value">
+                    <h3 className="primary-value">
                       {formatMeasurement(
                         weather.temperature_c,
                         "°C"
                       )}
                     </h3>
 
-                    <p className="metric-description">
+                    <p className="condition-label">
                       {getWeatherDescription(weather.weather_code)}
                     </p>
 
-                    <p className="metric-detail">
+                    <p className="secondary-value">
                       Wind speed:{" "}
                       {formatMeasurement(
                         weather.wind_speed_kmh,
@@ -365,35 +361,37 @@ export default function App() {
                     </p>
                   </>
                 ) : (
-                  <p className="metric-description">
-                    Weather data is temporarily unavailable.
-                  </p>
+                  <div className="unavailable-state">
+                    <p className="secondary-value">
+                      Weather data is temporarily unavailable.
+                    </p>
+                  </div>
                 )}
               </article>
 
-              <article className="metric-card">
-                <div className="metric-card-header">
-                  <p className="eyebrow">AIR QUALITY</p>
+              <article className="data-card">
+                <div className="card-header">
+                  <p className="card-label">AIR QUALITY</p>
 
-                  <span className="metric-icon" aria-hidden="true">
+                  <span className="status-icon" aria-hidden="true">
                     🍃
                   </span>
                 </div>
 
                 {airQuality?.status === "available" ? (
                   <>
-                    <h3 className="metric-value">
+                    <h3 className="primary-value">
                       {getAirQualityDescription(
                         airQuality.european_aqi
                       )}
                     </h3>
 
-                    <p className="metric-description">
+                    <p className="condition-label">
                       European AQI:{" "}
                       {airQuality.european_aqi ?? "Unavailable"}
                     </p>
 
-                    <p className="metric-detail">
+                    <p className="secondary-value">
                       PM2.5:{" "}
                       {formatMeasurement(
                         airQuality.pm2_5,
@@ -402,21 +400,25 @@ export default function App() {
                     </p>
                   </>
                 ) : (
-                  <p className="metric-description">
-                    Air-quality data is temporarily unavailable.
-                  </p>
+                  <div className="unavailable-state">
+                    <p className="secondary-value">
+                      Air-quality data is temporarily unavailable.
+                    </p>
+                  </div>
                 )}
               </article>
             </section>
 
+            {/* COMMUNITY SUMMARY */}
             <section className="summary-card">
-              <p className="eyebrow">COMMUNITY SNAPSHOT</p>
+              <p className="section-label">COMMUNITY SNAPSHOT</p>
 
               <h2>Your environmental outlook</h2>
 
               <p>{snapshot.summary}</p>
             </section>
 
+            {/* SEVEN-DAY TEMPERATURE FORECAST */}
             {forecast?.status === "available" &&
               forecast.daily.length > 0 && (
                 <TemperatureChart data={forecast.daily} />
@@ -425,11 +427,12 @@ export default function App() {
             {forecast?.status === "unavailable" && (
               <p className="forecast-error" role="status">
                 The seven-day temperature forecast is temporarily
-                unavailable. Current weather and air-quality
-                information remain available.
+                unavailable. Current environmental information
+                remains available above.
               </p>
             )}
 
+            {/* DATA ATTRIBUTION */}
             <footer className="dashboard-footer">
               <p>
                 Data provided by Open-Meteo. Environmental

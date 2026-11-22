@@ -425,3 +425,35 @@ h1 {
     height: 260px;
   }
 }
+
+
+/* ========================================
+   DASHBOARD FINISHING TOUCHES
+   ======================================== */
+
+/* Keep the forecast chart separated from the summary. */
+.summary-card + .analytics-card {
+  margin-top: 18px;
+}
+
+/* Provide spacing above the data attribution. */
+.dashboard-footer {
+  margin-top: 24px;
+  color: #71837a;
+  font-size: 0.82rem;
+  line-height: 1.6;
+}
+
+/* Style forecast service failure messages. */
+.forecast-error {
+  margin-top: 18px;
+  padding: 18px 22px;
+
+  border: 1px solid #d9e4df;
+  border-radius: 16px;
+
+  background: #ffffff;
+  color: #5d7068;
+
+  line-height: 1.6;
+}
