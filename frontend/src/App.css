@@ -457,3 +457,35 @@ h1 {
 
   line-height: 1.6;
 }
+
+
+/* Developer signature */
+
+.dashboard-footer {
+  margin-top: 36px;
+  padding: 24px 0;
+  border-top: 1px solid #d9e4df;
+  text-align: center;
+}
+
+.dashboard-footer p {
+  margin: 8px 0;
+  color: #71837a;
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.developer-credit a {
+  color: #23664f;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.developer-credit a:hover {
+  text-decoration: underline;
+}
+
+.dashboard-footer .copyright {
+  font-size: 0.75rem;
+  color: #8b9a93;
+}

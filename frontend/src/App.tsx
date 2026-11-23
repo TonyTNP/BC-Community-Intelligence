@@ -434,12 +434,29 @@ export default function App() {
             )}
 
             {/* DATA ATTRIBUTION */}
+            {/* DATA ATTRIBUTION */}
             <footer className="dashboard-footer">
-              <p>
-                Data provided by Open-Meteo. Environmental
-                information is subject to updates.
-              </p>
-            </footer>
+  <p>
+    Environmental data provided by Open-Meteo.
+    Information is subject to updates.
+  </p>
+
+  <p className="developer-credit">
+    Designed &amp; developed by{" "}
+    <a
+      href="https://github.com/TonyTNP"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Ashton Majachani
+    </a>
+  </p>
+
+  <p className="copyright">
+    © {new Date().getFullYear()} Community Compass
+  </p>
+</footer>
+
           </>
         )}
       </main>
