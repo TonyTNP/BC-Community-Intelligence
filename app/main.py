@@ -1,8 +1,9 @@
 import os
 import time
 import asyncio
-from fastapi import FastAPI, HTTPException
-from app.clients.geocoding import get_coordinates
+import httpx
+from fastapi import FastAPI, HTTPException, Query
+from app.clients.geocoding import get_coordinates, search_locations
 from app.clients.weather import get_weather, get_daily_forecast
 from app.clients.air_quality import get_air_quality
 from app.services.summary import build_summary
@@ -17,6 +18,8 @@ from app.models.snapshot import (
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.models.forecast import TemperatureForecastResponse
+from app.models.location import LocationSearchResponse
+
 
 app = FastAPI(
     title="Community Compass API",
@@ -76,6 +79,63 @@ async def location(city: str):
         )
 
     return coordinates
+
+# Intelligent community search
+@app.get(
+    "/locations/search",
+    response_model=LocationSearchResponse,
+    tags=["Location Search"]
+)
+async def location_search(
+    q: str = Query(
+        ...,
+        min_length=2,
+        max_length=100,
+        description="Full or partial Canadian community name"
+    ),
+    limit: int = Query(
+        default=10,
+        ge=1,
+        le=20,
+        description="Maximum number of location suggestions"
+    )
+):
+    """
+    Search for matching Canadian communities.
+
+    Supports partial names, multiple matching locations,
+    and geographic disambiguation.
+    """
+
+    query = q.strip()
+
+    if len(query) < 2:
+        raise HTTPException(
+            status_code=422,
+            detail="Search query must contain at least two characters"
+        )
+
+    try:
+        results = await search_locations(query, limit)
+
+    except httpx.TimeoutException:
+        raise HTTPException(
+            status_code=504,
+            detail="Location search service timed out"
+        )
+
+    except httpx.HTTPError:
+        raise HTTPException(
+            status_code=502,
+            detail="Location search service is temporarily unavailable"
+        )
+
+    return LocationSearchResponse(
+        query=query,
+        count=len(results),
+        results=results
+    )
+
 
 @app.get("/weather")
 async def weather(city: str):
