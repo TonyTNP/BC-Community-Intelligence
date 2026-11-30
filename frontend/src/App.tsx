@@ -1,19 +1,25 @@
 
+import LocationAutocomplete from "./components/LocationAutocomplete";
+
+import type { LocationSuggestion } from "./types/location";
 import { useRef, useState } from "react";
 import TemperatureChart from "./components/charts/TemperatureChart";
 import "./App.css";
+
 
 /**
  * Combined environmental data returned by FastAPI.
  */
 type Snapshot = {
   location: {
-    city: string;
-    latitude: number;
-    longitude: number;
-    country: string | null;
-    province?: string | null;
-  };
+  id?: number | null;
+  city: string;
+  latitude: number;
+  longitude: number;
+  country: string | null;
+  province?: string | null;
+  region?: string | null;
+};
 
   weather: {
     status: "available" | "unavailable";
@@ -151,6 +157,8 @@ function formatMeasurement(
 
 export default function App() {
   const [city, setCity] = useState("");
+  const [selectedLocation, setSelectedLocation] =
+  useState<LocationSuggestion | null>(null);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -161,6 +169,16 @@ export default function App() {
   /**
    * Fetch the complete community snapshot using one API request.
    */
+  function handleCityChange(value: string) {
+  setCity(value);
+  setSelectedLocation(null);
+}
+
+function handleLocationSelect(location: LocationSuggestion) {
+  setSelectedLocation(location);
+  setError(null);
+}
+
   async function handleSearch() {
     const requestedCity = city.trim();
 
@@ -168,6 +186,7 @@ export default function App() {
       setError("Please enter a city to explore.");
       return;
     }
+    
 
     const searchId = ++searchIdRef.current;
 
@@ -176,11 +195,17 @@ export default function App() {
     setSnapshot(null);
 
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/community-snapshot?city=${encodeURIComponent(
-          requestedCity
-        )}`
-      );
+      const params = new URLSearchParams();
+
+      if (selectedLocation) {
+      params.set("location_id", String(selectedLocation.id));
+      } else {
+      params.set("city", requestedCity);
+      }
+
+const response = await fetch(
+  `${API_BASE_URL}/community-snapshot?${params.toString()}`
+);
 
       if (!response.ok) {
         if (response.status === 404) {
@@ -229,6 +254,7 @@ export default function App() {
     setSnapshot(null);
     setError(null);
     setLoading(false);
+    setSelectedLocation(null);
   }
 
   const weather = snapshot?.weather;
@@ -260,12 +286,11 @@ export default function App() {
             void handleSearch();
           }}
         >
-          <input
-            type="text"
+          <LocationAutocomplete
             value={city}
-            onChange={(event) => setCity(event.target.value)}
-            placeholder="Search a Canadian city..."
-            aria-label="City"
+            onChange={handleCityChange}
+            onSelect={handleLocationSelect}
+            disabled={loading}
           />
 
           <button type="submit" disabled={loading}>

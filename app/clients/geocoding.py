@@ -1,6 +1,7 @@
 import httpx
 
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
+GEOCODING_LOOKUP_URL = "https://geocoding-api.open-meteo.com/v1/get"
 
 
 async def get_coordinates(city: str):
@@ -140,3 +141,65 @@ async def search_locations(
             break
 
     return suggestions
+
+
+async def get_location_by_id(location_id: int) -> dict | None:
+    """
+    Retrieve a specific Canadian community using its
+    unique Open-Meteo location identifier.
+    """
+
+    if location_id <= 0:
+        raise ValueError("Location ID must be positive")
+
+    params = {
+        "id": location_id
+    }
+
+    async with httpx.AsyncClient() as client:
+        response = await client.get(
+            GEOCODING_LOOKUP_URL,
+            params=params,
+            timeout=10.0
+        )
+
+        # Handle the provider's location-not-found response.
+        if response.status_code == 400:
+            error_data = response.json()
+
+            if (
+                error_data.get("error") is True
+                and error_data.get("reason") == "Location ID not found."
+            ):
+                return None
+
+        response.raise_for_status()
+        location = response.json()
+
+    # Verify that the returned identity matches the request.
+    if location.get("id") != location_id:
+        return None
+
+    # Restrict the application to Canadian communities.
+    if location.get("country_code") != "CA":
+        return None
+
+    # Exclude airports, islands, mountains and other
+    # non-populated geographic features.
+    feature_code = location.get("feature_code") or ""
+
+    if not feature_code.startswith("PPL"):
+        return None
+
+    return {
+        "id": location["id"],
+        "city": location["name"],
+        "latitude": location["latitude"],
+        "longitude": location["longitude"],
+        "country": location.get("country"),
+        "province": location.get("admin1"),
+        "region": location.get("admin2"),
+        "population": location.get("population"),
+        "timezone": location.get("timezone"),
+        "feature_code": feature_code
+    }

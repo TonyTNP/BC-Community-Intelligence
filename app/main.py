@@ -3,7 +3,11 @@ import time
 import asyncio
 import httpx
 from fastapi import FastAPI, HTTPException, Query
-from app.clients.geocoding import get_coordinates, search_locations
+from app.clients.geocoding import (
+    get_coordinates,
+    search_locations,
+    get_location_by_id,
+)
 from app.clients.weather import get_weather, get_daily_forecast
 from app.clients.air_quality import get_air_quality
 from app.services.summary import build_summary
@@ -158,56 +162,118 @@ async def weather(city: str):
     }
 
 @app.get("/community-snapshot", response_model=CommunitySnapshot)
-async def community_snapshot(city: str):
+async def community_snapshot(
+    city: str | None = Query(
+        default=None,
+        min_length=1,
+        max_length=100,
+        description="Canadian community name"
+    ),
+    location_id: int | None = Query(
+        default=None,
+        gt=0,
+        description="Unique geographic location identifier"
+    )
+):
     start_time = time.perf_counter()
 
-    # Step 1: Resolve the city into coordinates.
-    # This must happen first because the other APIs need latitude/longitude.
-    coordinates = await get_coordinates(city)
-
-    if coordinates is None:
+    # Require exactly one location identification mechanism.
+    if (city is None) == (location_id is None):
         raise HTTPException(
-            status_code=404,
-            detail=f"Could not find location: {city}"
+            status_code=422,
+            detail="Provide either city or location_id, but not both"
         )
 
-    # Step 2: Weather and air quality are independent,
-    # Fetch all three environmental datasets concurrently.
+    # Normalize and validate manually entered community names.
+    if city is not None:
+        city = city.strip()
+
+        if not city:
+            raise HTTPException(
+                status_code=422,
+                detail="Community name cannot be empty"
+            )
+
+    # Resolve the requested geographic location.
+    try:
+        if location_id is not None:
+            coordinates = await get_location_by_id(location_id)
+        else:
+            coordinates = await get_coordinates(city)
+
+    except httpx.TimeoutException:
+        raise HTTPException(
+            status_code=504,
+            detail="Location resolution service timed out"
+        )
+
+    except httpx.HTTPError:
+        raise HTTPException(
+            status_code=502,
+            detail="Location resolution service is temporarily unavailable"
+        )
+
+    # Handle locations that could not be resolved.
+    if coordinates is None:
+        identifier = location_id if location_id is not None else city
+
+        raise HTTPException(
+            status_code=404,
+            detail=f"Could not find location: {identifier}"
+        )
+
+    # Retrieve environmental data concurrently.
     weather_data, air_quality_data, forecast_data = await asyncio.gather(
-        get_weather(coordinates["latitude"], coordinates["longitude"]),
-        get_air_quality(coordinates["latitude"], coordinates["longitude"]),
-        get_daily_forecast(coordinates["latitude"], coordinates["longitude"]),
+        get_weather(
+            coordinates["latitude"],
+            coordinates["longitude"]
+        ),
+        get_air_quality(
+            coordinates["latitude"],
+            coordinates["longitude"]
+        ),
+        get_daily_forecast(
+            coordinates["latitude"],
+            coordinates["longitude"]
+        ),
     )
-    # Step 3: Determine how many upstream services succeeded.
+
+    # Calculate service availability.
     services_available = sum(
-    data.get("status") == "available"
-    for data in (weather_data, air_quality_data, forecast_data)
-)
+        data.get("status") == "available"
+        for data in (
+            weather_data,
+            air_quality_data,
+            forecast_data
+        )
+    )
+
+    # Generate the community intelligence summary.
     summary = build_summary(
-    coordinates["city"],
-    weather_data,
-    air_quality_data,
-    forecast_data,
-)
-    # Step 4: Measure total execution time.
+        coordinates["city"],
+        weather_data,
+        air_quality_data,
+        forecast_data
+    )
+
+    # Measure total backend execution time.
     end_time = time.perf_counter()
     duration = end_time - start_time
 
-    # Step 5: Validate and standardize the final response
-    # using our Pydantic models.
+    # Construct the validated API response.
     return CommunitySnapshot(
-    location=LocationData(**coordinates),
-    weather=WeatherData(**weather_data),
-    air_quality=AirQualityData(**air_quality_data),
-    forecast=ForecastData(**forecast_data),
-    execution=ExecutionMetadata(
-        mode="concurrent",
-        duration_seconds=round(duration, 3),
-        services_requested=3,
-        services_available=services_available,
-    ),
-    summary=summary,
-)
+        location=LocationData(**coordinates),
+        weather=WeatherData(**weather_data),
+        air_quality=AirQualityData(**air_quality_data),
+        forecast=ForecastData(**forecast_data),
+        execution=ExecutionMetadata(
+            mode="concurrent",
+            duration_seconds=round(duration, 3),
+            services_requested=3,
+            services_available=services_available
+        ),
+        summary=summary,
+    )
 
 
 @app.get("/forecast", response_model=TemperatureForecastResponse)

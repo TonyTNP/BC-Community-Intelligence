@@ -1,0 +1,431 @@
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+
+import type { KeyboardEvent } from "react";
+import type { LocationSuggestion } from "../types/location";
+
+import { searchLocations } from "../services/locationService";
+
+import "./LocationAutocomplete.css";
+
+
+interface LocationAutocompleteProps {
+  value: string;
+  onChange: (value: string) => void;
+  onSelect: (location: LocationSuggestion) => void;
+  disabled?: boolean;
+}
+
+
+const DEBOUNCE_DELAY = 300;
+const MIN_QUERY_LENGTH = 2;
+const MAX_SUGGESTIONS = 10;
+
+
+export default function LocationAutocomplete({
+  value,
+  onChange,
+  onSelect,
+  disabled = false,
+}: LocationAutocompleteProps) {
+
+  const [suggestions, setSuggestions] =
+    useState<LocationSuggestion[]>([]);
+
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [hasSearched, setHasSearched] = useState(false);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [selectedValue, setSelectedValue] =
+  useState<string | null>(null);
+
+  const listboxId = useId();
+
+
+  // ==========================================
+  // DEBOUNCED LOCATION SEARCH
+  // ==========================================
+
+  useEffect(() => {
+
+    const query = value.trim();
+
+    if (
+      disabled ||
+      !isOpen ||
+      query.length < MIN_QUERY_LENGTH ||
+      value === selectedValue
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const timer = window.setTimeout(async () => {
+
+      setLoading(true);
+      setError(null);
+      setSuggestions([]);
+      setHasSearched(false);
+      setActiveIndex(-1);
+
+      try {
+
+        const results = await searchLocations(
+          query,
+          MAX_SUGGESTIONS,
+          controller.signal
+        );
+
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        setSuggestions(results);
+        setHasSearched(true);
+
+      } catch (err) {
+
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        setSuggestions([]);
+
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to retrieve suggestions."
+        );
+
+      } finally {
+
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+
+      }
+
+    }, DEBOUNCE_DELAY);
+
+
+    // Cancel obsolete timers and network requests.
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+
+  }, [value, disabled, isOpen, selectedValue]);
+
+
+  // ==========================================
+  // DISMISS DROPDOWN ON OUTSIDE CLICK
+  // ==========================================
+
+  useEffect(() => {
+
+    function handleOutsideClick(event: PointerEvent) {
+
+      if (
+        containerRef.current &&
+        event.target instanceof Node &&
+        !containerRef.current.contains(event.target)
+      ) {
+        setIsOpen(false);
+        setActiveIndex(-1);
+        setLoading(false);
+      }
+
+    }
+
+    document.addEventListener(
+      "pointerdown",
+      handleOutsideClick
+    );
+
+    return () => {
+      document.removeEventListener(
+        "pointerdown",
+        handleOutsideClick
+      );
+    };
+
+  }, []);
+
+
+  // ==========================================
+  // INPUT AND LOCATION SELECTION
+  // ==========================================
+
+  function handleInputChange(nextValue: string) {
+
+    setSelectedValue(null);
+
+    setSuggestions([]);
+    setError(null);
+    setLoading(false);
+    setHasSearched(false);
+    setActiveIndex(-1);
+    setIsOpen(true);
+
+    onChange(nextValue);
+  }
+
+
+  function handleSelect(location: LocationSuggestion) {
+
+    const label = [
+      location.city,
+      location.province || location.country,
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    setSelectedValue(label);
+
+    setIsOpen(false);
+    setSuggestions([]);
+    setActiveIndex(-1);
+    setLoading(false);
+    setError(null);
+    setHasSearched(false);
+
+    onChange(label);
+    onSelect(location);
+  }
+
+
+  // ==========================================
+  // KEYBOARD NAVIGATION
+  // ==========================================
+
+  function handleKeyDown(
+    event: KeyboardEvent<HTMLInputElement>
+  ) {
+
+    if (event.key === "Escape") {
+
+      event.preventDefault();
+
+      setIsOpen(false);
+      setActiveIndex(-1);
+      setLoading(false);
+
+      return;
+    }
+
+    if (!isOpen || suggestions.length === 0) {
+      return;
+    }
+
+    if (event.key === "ArrowDown") {
+
+      event.preventDefault();
+
+      setActiveIndex((previous) =>
+        (previous + 1) % suggestions.length
+      );
+
+    } else if (event.key === "ArrowUp") {
+
+      event.preventDefault();
+
+      setActiveIndex((previous) =>
+        previous <= 0
+          ? suggestions.length - 1
+          : previous - 1
+      );
+
+    } else if (
+      event.key === "Enter" &&
+      activeIndex >= 0 &&
+      activeIndex < suggestions.length
+    ) {
+
+      event.preventDefault();
+
+      handleSelect(suggestions[activeIndex]);
+
+    }
+
+  }
+
+
+  // ==========================================
+  // COMPONENT RENDERING
+  // ==========================================
+
+  const showDropdown =
+  !disabled &&
+  isOpen &&
+  value.trim().length >= MIN_QUERY_LENGTH &&
+  value !== selectedValue &&
+  (
+    loading ||
+    error !== null ||
+    hasSearched ||
+    suggestions.length > 0
+  );
+
+  return (
+
+    <div
+      className="location-autocomplete"
+      ref={containerRef}
+      onBlur={(event) => {
+        if (
+          !event.currentTarget.contains(
+            event.relatedTarget as Node | null
+          )
+        ) {
+          setIsOpen(false);
+          setActiveIndex(-1);
+          setLoading(false);
+        }
+      }}
+    >
+
+      <input
+        type="text"
+        className="location-search-input"
+        value={value}
+        disabled={disabled}
+        maxLength={100}
+        placeholder="Search a Canadian community..."
+        autoComplete="off"
+        role="combobox"
+        aria-label="Search Canadian communities"
+        aria-autocomplete="list"
+        aria-expanded={showDropdown}
+        aria-controls={showDropdown ? listboxId : undefined}
+        aria-activedescendant={
+          showDropdown && activeIndex >= 0
+            ? `${listboxId}-${activeIndex}`
+            : undefined
+        }
+        onChange={(event) =>
+          handleInputChange(event.target.value)
+        }
+        onFocus={() => setIsOpen(true)}
+        onKeyDown={handleKeyDown}
+      />
+
+
+      {showDropdown && (
+
+        <div className="location-dropdown">
+
+          {loading && (
+            <div
+              className="location-status"
+              role="status"
+            >
+              Searching Canadian communities...
+            </div>
+          )}
+
+          {error && (
+            <div
+              className="location-status location-error"
+              role="alert"
+            >
+              {error}
+            </div>
+          )}
+
+          {!loading &&
+            !error &&
+            hasSearched &&
+            suggestions.length === 0 && (
+
+              <div
+                className="location-status"
+                role="status"
+              >
+                No matching communities found.
+                Try another spelling.
+              </div>
+
+          )}
+
+          <ul
+            id={listboxId}
+            className="location-list"
+            role="listbox"
+            aria-label="Suggested communities"
+          >
+
+            {!loading &&
+              !error &&
+              suggestions.map((location, index) => (
+
+                <li
+                  key={location.id}
+                  id={`${listboxId}-${index}`}
+                  role="option"
+                  aria-selected={index === activeIndex}
+                  className={
+                    index === activeIndex
+                      ? "location-option active"
+                      : "location-option"
+                  }
+                  onMouseEnter={() => setActiveIndex(index)}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => handleSelect(location)}
+                >
+
+                  <span
+                    className="location-pin"
+                    aria-hidden="true"
+                  >
+                    📍
+                  </span>
+
+                  <div className="location-option-details">
+
+                    <span className="location-name">
+                      {location.city}
+                    </span>
+
+                    <span className="location-region">
+                      {[
+                        location.province,
+                        location.region,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ") ||
+                        location.country ||
+                        "Canada"}
+                    </span>
+
+                  </div>
+
+                  <span
+                    className="location-select-arrow"
+                    aria-hidden="true"
+                  >
+                    ↖
+                  </span>
+
+                </li>
+
+              ))}
+
+          </ul>
+
+        </div>
+
+      )}
+
+    </div>
+
+  );
+
+}
