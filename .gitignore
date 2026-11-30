@@ -1,12 +1,30 @@
+# Python virtual environment
 .venv/
-.idea/
+
+# Python cache and compiled files
 __pycache__/
 *.pyc
+
+# Environment variables and secrets
 .env
-.pytest_cache/
-*.iml
+.env.*
+!.env.example
+
+# IDE and editor files
 .idea/
 *.iml
 .vscode/
+
+# Testing and coverage artifacts
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Frontend dependencies and build artifacts
 frontend/node_modules/
 frontend/dist/
+
+# macOS system files
+.DS_Store
