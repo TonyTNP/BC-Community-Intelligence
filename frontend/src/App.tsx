@@ -297,6 +297,7 @@ const response = await fetch(
             {loading ? "Exploring..." : "Explore"}
           </button>
 
+
           <button
             type="button"
             className="clear-button"
