@@ -12,6 +12,7 @@ type Snapshot = {
     latitude: number;
     longitude: number;
     country: string | null;
+    province?: string | null;
   };
 
   weather: {
@@ -316,10 +317,12 @@ export default function App() {
                 <p className="section-label">COMMUNITY OVERVIEW</p>
 
                 <h2>
-                  {snapshot.location.city}
-                  {snapshot.location.country
-                    ? `, ${snapshot.location.country}`
-                    : ""}
+              {[
+              snapshot.location.city,
+                snapshot.location.province || snapshot.location.country,
+                ]
+                .filter(Boolean)
+                .join(", ")}
                 </h2>
 
                 <p className="updated-text">

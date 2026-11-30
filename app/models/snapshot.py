@@ -8,6 +8,7 @@ class LocationData(BaseModel):
     latitude: float
     longitude: float
     country: str | None = None
+    province: str | None = None
 
 
 class WeatherData(BaseModel):

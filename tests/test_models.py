@@ -60,3 +60,61 @@ def test_valid_air_quality():
 
     assert data.status == "available"
     assert data.pm2_5 == 5.7
+
+    # Location enrichment tests.
+
+@pytest.mark.parametrize(
+    "city, latitude, longitude, province",
+    [
+        ("Victoria", 48.4359, -123.35155, "British Columbia"),
+        ("Calgary", 51.0447, -114.0719, "Alberta"),
+        ("Whitehorse", 60.71611, -135.05376, "Yukon"),
+    ],
+)
+def test_location_with_province(
+    city, latitude, longitude, province
+):
+    """
+    Verify that provincial and territorial information
+    is retained by the location model.
+    """
+    location = LocationData(
+        city=city,
+        latitude=latitude,
+        longitude=longitude,
+        country="Canada",
+        province=province,
+    )
+
+    assert location.city == city
+    assert location.province == province
+    assert location.model_dump()["province"] == province
+
+
+def test_location_without_province():
+    """
+    Verify backward compatibility when province is omitted.
+    """
+    location = LocationData(
+        city="Victoria",
+        latitude=48.4359,
+        longitude=-123.35155,
+        country="Canada",
+    )
+
+    assert location.province is None
+
+
+def test_location_with_null_province():
+    """
+    Verify that an explicitly null province is accepted.
+    """
+    location = LocationData(
+        city="Victoria",
+        latitude=48.4359,
+        longitude=-123.35155,
+        country="Canada",
+        province=None,
+    )
+
+    assert location.province is None

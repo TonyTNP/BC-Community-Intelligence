@@ -40,5 +40,6 @@ async def get_coordinates(city: str):
         "city": result["name"],
         "latitude": result["latitude"],
         "longitude": result["longitude"],
-        "country": result.get("country")
+        "country": result.get("country"),
+        "province": result.get("admin1")
     }
