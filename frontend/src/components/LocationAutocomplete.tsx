@@ -6,7 +6,11 @@ import {
 } from "react";
 
 import type { KeyboardEvent } from "react";
-import type { LocationSuggestion } from "../types/location";
+
+import type {
+  LocationSuggestion,
+  SearchStrategy,
+} from "../types/location";
 
 import { searchLocations } from "../services/locationService";
 
@@ -36,21 +40,28 @@ export default function LocationAutocomplete({
   const [suggestions, setSuggestions] =
     useState<LocationSuggestion[]>([]);
 
+  const [strategy, setStrategy] =
+    useState<SearchStrategy>("none");
+
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+
+  const [error, setError] =
+    useState<string | null>(null);
+
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [hasSearched, setHasSearched] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
+
   const [selectedValue, setSelectedValue] =
-  useState<string | null>(null);
+    useState<string | null>(null);
 
   const listboxId = useId();
 
 
   // ==========================================
-  // DEBOUNCED LOCATION SEARCH
+  // DEBOUNCED HYBRID LOCATION SEARCH
   // ==========================================
 
   useEffect(() => {
@@ -73,12 +84,13 @@ export default function LocationAutocomplete({
       setLoading(true);
       setError(null);
       setSuggestions([]);
+      setStrategy("none");
       setHasSearched(false);
       setActiveIndex(-1);
 
       try {
 
-        const results = await searchLocations(
+        const response = await searchLocations(
           query,
           MAX_SUGGESTIONS,
           controller.signal
@@ -88,7 +100,8 @@ export default function LocationAutocomplete({
           return;
         }
 
-        setSuggestions(results);
+        setSuggestions(response.results);
+        setStrategy(response.strategy);
         setHasSearched(true);
 
       } catch (err) {
@@ -98,6 +111,7 @@ export default function LocationAutocomplete({
         }
 
         setSuggestions([]);
+        setStrategy("none");
 
         setError(
           err instanceof Error
@@ -161,14 +175,35 @@ export default function LocationAutocomplete({
 
 
   // ==========================================
+  // KEEP ACTIVE KEYBOARD OPTION VISIBLE
+  // ==========================================
+
+  useEffect(() => {
+
+    if (!isOpen || activeIndex < 0) {
+      return;
+    }
+
+    const activeOption = document.getElementById(
+      `${listboxId}-${activeIndex}`
+    );
+
+    activeOption?.scrollIntoView({
+      block: "nearest",
+    });
+
+  }, [activeIndex, isOpen, listboxId]);
+
+
+  // ==========================================
   // INPUT AND LOCATION SELECTION
   // ==========================================
 
   function handleInputChange(nextValue: string) {
 
     setSelectedValue(null);
-
     setSuggestions([]);
+    setStrategy("none");
     setError(null);
     setLoading(false);
     setHasSearched(false);
@@ -176,6 +211,7 @@ export default function LocationAutocomplete({
     setIsOpen(true);
 
     onChange(nextValue);
+
   }
 
 
@@ -192,6 +228,7 @@ export default function LocationAutocomplete({
 
     setIsOpen(false);
     setSuggestions([]);
+    setStrategy("none");
     setActiveIndex(-1);
     setLoading(false);
     setError(null);
@@ -199,6 +236,7 @@ export default function LocationAutocomplete({
 
     onChange(label);
     onSelect(location);
+
   }
 
 
@@ -263,16 +301,24 @@ export default function LocationAutocomplete({
   // ==========================================
 
   const showDropdown =
-  !disabled &&
-  isOpen &&
-  value.trim().length >= MIN_QUERY_LENGTH &&
-  value !== selectedValue &&
-  (
-    loading ||
-    error !== null ||
-    hasSearched ||
-    suggestions.length > 0
-  );
+    !disabled &&
+    isOpen &&
+    value.trim().length >= MIN_QUERY_LENGTH &&
+    value !== selectedValue &&
+    (
+      loading ||
+      error !== null ||
+      hasSearched ||
+      suggestions.length > 0
+    );
+
+  const showSearchHeader =
+    !loading &&
+    !error &&
+    suggestions.length > 0;
+
+  const isFuzzySearch = strategy === "fuzzy";
+
 
   return (
 
@@ -354,6 +400,55 @@ export default function LocationAutocomplete({
               </div>
 
           )}
+
+
+          {/* Intelligent search strategy header */}
+
+          {showSearchHeader && (
+
+            <div
+              className={
+                isFuzzySearch
+                  ? "location-search-header fuzzy-search-header"
+                  : "location-search-header"
+              }
+              role="status"
+            >
+
+              <div className="location-search-heading">
+
+                <span aria-hidden="true">
+                  {isFuzzySearch ? "✨" : "🔎"}
+                </span>
+
+                <span>
+                  {isFuzzySearch
+                    ? "Did you mean?"
+                    : "Matching communities"}
+                </span>
+
+              </div>
+
+              {isFuzzySearch && (
+
+                <p className="location-search-description">
+                  We found communities with similar names.
+                  Select the community you intended.
+                </p>
+
+              )}
+
+              <span className="location-result-count">
+                {suggestions.length}{" "}
+                {suggestions.length === 1
+                  ? "community"
+                  : "communities"} found
+              </span>
+
+            </div>
+
+          )}
+
 
           <ul
             id={listboxId}

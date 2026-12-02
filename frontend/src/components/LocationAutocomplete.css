@@ -127,3 +127,86 @@
     font-size: 11px;
   }
 }
+
+/* ==========================================
+   INTELLIGENT SEARCH STRATEGY HEADER
+   ========================================== */
+
+.location-search-header {
+  padding: 14px 16px;
+
+  background: #f6faf7;
+  border-bottom: 1px solid #e0ebe3;
+
+  text-align: left;
+}
+
+.location-search-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  font-size: 14px;
+  font-weight: 700;
+
+  color: #184c36;
+}
+
+.location-search-description {
+  margin: 6px 0 0;
+
+  font-size: 12px;
+  line-height: 1.5;
+
+  color: #526b5b;
+}
+
+.location-result-count {
+  display: block;
+  margin-top: 6px;
+
+  font-size: 11px;
+  font-weight: 500;
+
+  color: #61766a;
+}
+
+
+/* ==========================================
+   FUZZY SEARCH PRESENTATION
+   ========================================== */
+
+.fuzzy-search-header {
+  background: #edf8f0;
+  border-bottom: 1px solid #cce5d3;
+  border-left: 3px solid #279b75;
+}
+
+.fuzzy-search-header .location-search-heading {
+  color: #176b4d;
+}
+
+.fuzzy-search-header .location-search-description {
+  color: #426b50;
+}
+
+
+/* ==========================================
+   RESPONSIVE INTELLIGENT SEARCH
+   ========================================== */
+
+@media (max-width: 600px) {
+
+  .location-search-header {
+    padding: 12px;
+  }
+
+  .location-search-heading {
+    font-size: 13px;
+  }
+
+  .location-search-description {
+    font-size: 11px;
+  }
+
+}

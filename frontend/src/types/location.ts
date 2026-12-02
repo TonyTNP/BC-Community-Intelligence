@@ -1,3 +1,8 @@
+export type SearchStrategy =
+  | "primary"
+  | "fuzzy"
+  | "none";
+
 export interface LocationSuggestion {
   id: number;
   city: string;
@@ -9,10 +14,14 @@ export interface LocationSuggestion {
   population: number | null;
   timezone: string | null;
   feature_code: string;
+
+  similarity?: number | null;
+  edit_distance?: number | null;
 }
 
 export interface LocationSearchResponse {
   query: string;
   count: number;
   results: LocationSuggestion[];
+  strategy: SearchStrategy;
 }
