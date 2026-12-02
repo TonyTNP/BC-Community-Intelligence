@@ -210,3 +210,47 @@
   }
 
 }
+
+/* ==========================================
+   ADVANCED GEOGRAPHIC DISAMBIGUATION
+   ========================================== */
+
+.location-geographic-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  margin-top: 4px;
+  padding-top: 6px;
+
+  border-top: 1px dashed #dce7df;
+}
+
+.location-feature-type {
+  font-size: 12px;
+  font-weight: 600;
+  color: #176b4d;
+}
+
+.location-coordinates {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: #61766a;
+}
+
+.location-geographic-id {
+  font-size: 10px;
+  color: #61766a;
+}
+
+@media (max-width: 600px) {
+
+  .location-feature-type {
+    font-size: 11px;
+  }
+
+  .location-coordinates {
+    font-size: 10px;
+  }
+
+}

@@ -14,6 +14,13 @@ import type {
 
 import { searchLocations } from "../services/locationService";
 
+import {
+  findAmbiguousLocationIds,
+  formatCoordinates,
+  getFeatureDescription,
+  getLocationRegion,
+} from "../utils/locationUtils";
+
 import "./LocationAutocomplete.css";
 
 
@@ -257,6 +264,7 @@ export default function LocationAutocomplete({
       setLoading(false);
 
       return;
+
     }
 
     if (!isOpen || suggestions.length === 0) {
@@ -297,7 +305,7 @@ export default function LocationAutocomplete({
 
 
   // ==========================================
-  // COMPONENT RENDERING
+  // COMPONENT RENDERING CONDITIONS
   // ==========================================
 
   const showDropdown =
@@ -320,12 +328,25 @@ export default function LocationAutocomplete({
   const isFuzzySearch = strategy === "fuzzy";
 
 
+  // ==========================================
+  // ADVANCED GEOGRAPHIC DISAMBIGUATION
+  // ==========================================
+
+  const ambiguousLocationIds =
+    findAmbiguousLocationIds(suggestions);
+
+
+  // ==========================================
+  // COMPONENT RENDERING
+  // ==========================================
+
   return (
 
     <div
       className="location-autocomplete"
       ref={containerRef}
       onBlur={(event) => {
+
         if (
           !event.currentTarget.contains(
             event.relatedTarget as Node | null
@@ -335,6 +356,7 @@ export default function LocationAutocomplete({
           setActiveIndex(-1);
           setLoading(false);
         }
+
       }}
     >
 
@@ -368,23 +390,35 @@ export default function LocationAutocomplete({
 
         <div className="location-dropdown">
 
+          {/* Loading state */}
+
           {loading && (
+
             <div
               className="location-status"
               role="status"
             >
               Searching Canadian communities...
             </div>
+
           )}
 
+
+          {/* Error state */}
+
           {error && (
+
             <div
               className="location-status location-error"
               role="alert"
             >
               {error}
             </div>
+
           )}
+
+
+          {/* Empty search results */}
 
           {!loading &&
             !error &&
@@ -429,6 +463,7 @@ export default function LocationAutocomplete({
 
               </div>
 
+
               {isFuzzySearch && (
 
                 <p className="location-search-description">
@@ -437,6 +472,7 @@ export default function LocationAutocomplete({
                 </p>
 
               )}
+
 
               <span className="location-result-count">
                 {suggestions.length}{" "}
@@ -449,6 +485,8 @@ export default function LocationAutocomplete({
 
           )}
 
+
+          {/* Location suggestions */}
 
           <ul
             id={listboxId}
@@ -483,6 +521,7 @@ export default function LocationAutocomplete({
                     📍
                   </span>
 
+
                   <div className="location-option-details">
 
                     <span className="location-name">
@@ -490,17 +529,39 @@ export default function LocationAutocomplete({
                     </span>
 
                     <span className="location-region">
-                      {[
-                        location.province,
-                        location.region,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ") ||
-                        location.country ||
-                        "Canada"}
+                      {getLocationRegion(location)}
                     </span>
 
+
+                    {/* Additional details for ambiguous communities */}
+
+                    {ambiguousLocationIds.has(location.id) && (
+
+                      <div className="location-geographic-details">
+
+                        <span className="location-feature-type">
+                          {getFeatureDescription(
+                            location.feature_code
+                          )}
+                        </span>
+
+                        <span className="location-coordinates">
+                          {formatCoordinates(
+                            location.latitude,
+                            location.longitude
+                          )}
+                        </span>
+
+                        <span className="location-geographic-id">
+                          Location ID: {location.id}
+                        </span>
+
+                      </div>
+
+                    )}
+
                   </div>
+
 
                   <span
                     className="location-select-arrow"
