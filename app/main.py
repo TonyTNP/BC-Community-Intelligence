@@ -23,7 +23,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.models.forecast import TemperatureForecastResponse
 from app.models.location import LocationSearchResponse
+import logging
 
+from app.services.fuzzy_search import (
+    fuzzy_search_locations,
+)
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Community Compass API",
@@ -88,57 +93,102 @@ async def location(city: str):
 @app.get(
     "/locations/search",
     response_model=LocationSearchResponse,
-    tags=["Location Search"]
+    tags=["Location Search"],
 )
 async def location_search(
     q: str = Query(
         ...,
         min_length=2,
         max_length=100,
-        description="Full or partial Canadian community name"
+        description="Full or partial Canadian community name",
     ),
     limit: int = Query(
         default=10,
         ge=1,
         le=20,
-        description="Maximum number of location suggestions"
-    )
+        description="Maximum number of location suggestions",
+    ),
 ):
-    """
-    Search for matching Canadian communities.
-
-    Supports partial names, multiple matching locations,
-    and geographic disambiguation.
-    """
 
     query = q.strip()
 
     if len(query) < 2:
+
         raise HTTPException(
             status_code=422,
-            detail="Search query must contain at least two characters"
+            detail=(
+                "Search query must contain "
+                "at least two characters"
+            ),
         )
 
+    # Primary search strategy.
+
     try:
-        results = await search_locations(query, limit)
+
+        results = await search_locations(
+            query,
+            limit,
+        )
 
     except httpx.TimeoutException:
+
         raise HTTPException(
             status_code=504,
-            detail="Location search service timed out"
+            detail="Location search service timed out",
         )
 
     except httpx.HTTPError:
+
         raise HTTPException(
             status_code=502,
-            detail="Location search service is temporarily unavailable"
+            detail=(
+                "Location search service is "
+                "temporarily unavailable"
+            ),
         )
 
-    return LocationSearchResponse(
-        query=query,
-        count=len(results),
-        results=results
-    )
+    if results:
+
+        return LocationSearchResponse(
+            query=query,
+            count=len(results),
+            results=results,
+            strategy="primary",
+        )
+
+    # Secondary strategy: local fuzzy search.
+
+    try:
+
+        results = await asyncio.to_thread(
+            fuzzy_search_locations,
+            query,
+            limit,
+        )
+
+        response = LocationSearchResponse(
+            query=query,
+            count=len(results),
+            results=results,
+            strategy="fuzzy" if results else "none",
+        )
+
+    except (OSError, ValueError, KeyError, TypeError):
+
+        logger.exception(
+            "Local geographic search failed"
+        )
+
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Intelligent location search "
+                "is temporarily unavailable"
+            ),
+        )
+
+    return response
 
 
 @app.get("/weather")
