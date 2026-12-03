@@ -1,16 +1,20 @@
 import { useRef, useState } from "react";
 
 import LocationAutocomplete from "./components/LocationAutocomplete";
+import RecentSearches from "./components/RecentSearches";
 import TemperatureChart from "./components/charts/TemperatureChart";
+
+import { useRecentSearches } from "./hooks/useRecentSearches";
 
 import type { LocationSuggestion } from "./types/location";
 
 import "./App.css";
 
 
-/**
- * Combined environmental data returned by FastAPI.
- */
+// ==========================================
+// ENVIRONMENTAL SNAPSHOT DATA CONTRACT
+// ==========================================
+
 type Snapshot = {
   location: {
     id?: number | null;
@@ -68,9 +72,6 @@ const API_BASE_URL =
 // WEATHER PRESENTATION UTILITIES
 // ==========================================
 
-/**
- * Convert Open-Meteo weather codes into readable descriptions.
- */
 function getWeatherDescription(
   code: number | null
 ): string {
@@ -109,9 +110,6 @@ function getWeatherDescription(
 }
 
 
-/**
- * Select a weather icon based on the weather code.
- */
 function getWeatherIcon(
   code: number | null
 ): string {
@@ -151,9 +149,6 @@ function getWeatherIcon(
 // AIR QUALITY PRESENTATION UTILITIES
 // ==========================================
 
-/**
- * Classify the European Air Quality Index.
- */
 function getAirQualityDescription(
   aqi: number | null
 ): string {
@@ -171,9 +166,6 @@ function getAirQualityDescription(
 }
 
 
-/**
- * Format a numeric measurement and its unit.
- */
 function formatMeasurement(
   value: number | null,
   unit: string,
@@ -185,6 +177,24 @@ function formatMeasurement(
   }
 
   return `${value.toFixed(digits)}${unit}`;
+
+}
+
+
+// ==========================================
+// GEOGRAPHIC PRESENTATION UTILITIES
+// ==========================================
+
+function formatLocationLabel(
+  location: LocationSuggestion
+): string {
+
+  return [
+    location.city,
+    location.province || location.country,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
 }
 
@@ -209,18 +219,29 @@ export default function App() {
     useState<string | null>(null);
 
 
-  // Used to ignore responses from outdated searches.
+  // Prevent obsolete responses from updating the dashboard.
   const searchIdRef = useRef(0);
+
+  // Synchronous guard against overlapping submissions.
+  const requestInProgressRef = useRef(false);
+
+
+  // ==========================================
+  // RECENT SEARCHES STATE MANAGEMENT
+  // ==========================================
+
+  const {
+    recentSearches,
+    recordSearch,
+    removeSearch,
+    clearHistory,
+  } = useRecentSearches();
 
 
   // ==========================================
   // COMMUNITY INPUT AND SELECTION
   // ==========================================
 
-  /**
-   * Editing the search input invalidates the previous
-   * geographic selection and clears outdated errors.
-   */
   function handleCityChange(value: string) {
 
     setCity(value);
@@ -230,9 +251,6 @@ export default function App() {
   }
 
 
-  /**
-   * Store the explicitly selected geographic community.
-   */
   function handleLocationSelect(
     location: LocationSuggestion
   ) {
@@ -244,51 +262,32 @@ export default function App() {
 
 
   // ==========================================
-  // VALIDATED COMMUNITY SNAPSHOT RETRIEVAL
+  // SHARED SNAPSHOT RETRIEVAL FUNCTION
   // ==========================================
 
   /**
-   * Fetch environmental information only after
-   * a geographic community has been selected.
+   * Retrieve and validate environmental information
+   * using an explicitly supplied geographic location.
+   *
+   * Used by both standard searches and recent searches.
    */
-  async function handleSearch() {
+  async function fetchCommunitySnapshot(
+    location: LocationSuggestion
+  ) {
 
-    const requestedCity = city.trim();
-
-
-    // Prevent duplicate submissions while loading.
-    if (loading) {
+    // Prevent overlapping active submissions.
+    if (requestInProgressRef.current) {
       return;
     }
 
 
-    // Validate that the user entered a community.
-    if (!requestedCity) {
+    const requestedLocationId = location.id;
 
-      setError(
-        "Please enter a Canadian community to explore."
-      );
-
-      return;
-
-    }
-
-
-    // Require explicit geographic selection.
-    if (!selectedLocation) {
-
-      setError(
-        "Please select a community from the search suggestions before exploring."
-      );
-
-      return;
-
-    }
+    const requestedCity =
+      formatLocationLabel(location);
 
 
     // Validate the geographic identifier.
-    const requestedLocationId = selectedLocation.id;
-
     if (
       !Number.isSafeInteger(requestedLocationId) ||
       requestedLocationId <= 0
@@ -306,6 +305,8 @@ export default function App() {
     // Generate a unique identifier for this search.
     const searchId = ++searchIdRef.current;
 
+    requestInProgressRef.current = true;
+
     setLoading(true);
     setError(null);
     setSnapshot(null);
@@ -313,7 +314,7 @@ export default function App() {
 
     try {
 
-      // Use geographic identity instead of a city name.
+      // Geographic identity is the source of truth.
       const params = new URLSearchParams({
         location_id: String(requestedLocationId),
       });
@@ -345,15 +346,13 @@ export default function App() {
       const data: Snapshot = await response.json();
 
 
-      // Prevent an older search from overwriting
-      // a newer result or a cleared dashboard.
+      // Ignore obsolete responses.
       if (searchId !== searchIdRef.current) {
         return;
       }
 
 
-      // Verify that the returned geographic identity
-      // matches the community selected by the user.
+      // Validate the returned geographic identity.
       if (data.location?.id !== requestedLocationId) {
 
         throw new Error(
@@ -367,8 +366,13 @@ export default function App() {
       setSnapshot(data);
 
 
+      // Record only successfully retrieved snapshots.
+      recordSearch(location);
+
+
     } catch (caughtError) {
 
+      // Ignore errors from obsolete requests.
       if (searchId !== searchIdRef.current) {
         return;
       }
@@ -382,8 +386,14 @@ export default function App() {
 
     } finally {
 
+      // An obsolete request must not reset
+      // the state of a newer active request.
       if (searchId === searchIdRef.current) {
+
+        requestInProgressRef.current = false;
+
         setLoading(false);
+
       }
 
     }
@@ -392,21 +402,95 @@ export default function App() {
 
 
   // ==========================================
+  // STANDARD COMMUNITY SEARCH
+  // ==========================================
+
+  async function handleSearch() {
+
+    if (requestInProgressRef.current) {
+      return;
+    }
+
+
+    // Validate the search input.
+    if (!city.trim()) {
+
+      setError(
+        "Please enter a Canadian community to explore."
+      );
+
+      return;
+
+    }
+
+
+    // Require explicit geographic selection.
+    if (!selectedLocation) {
+
+      setError(
+        "Please select a community from the search suggestions before exploring."
+      );
+
+      return;
+
+    }
+
+
+    // Delegate retrieval to the shared function.
+    await fetchCommunitySnapshot(selectedLocation);
+
+  }
+
+
+  // ==========================================
+  // RECENT COMMUNITY EXPLORATION
+  // ==========================================
+
+  function handleRecentSelect(
+    location: LocationSuggestion
+  ) {
+
+    if (requestInProgressRef.current) {
+      return;
+    }
+
+
+    // Synchronize the search input with the selected
+    // recent community.
+    setCity(formatLocationLabel(location));
+
+    setSelectedLocation(location);
+
+    setError(null);
+
+
+    // Pass the location directly to avoid reading
+    // stale React state after setSelectedLocation().
+    void fetchCommunitySnapshot(location);
+
+  }
+
+
+  // ==========================================
   // DASHBOARD RESET
   // ==========================================
 
-  /**
-   * Reset the dashboard and invalidate pending searches.
-   */
   function handleClear() {
 
+    // Invalidate any pending snapshot response.
     searchIdRef.current += 1;
+
+    requestInProgressRef.current = false;
 
     setCity("");
     setSelectedLocation(null);
     setSnapshot(null);
     setError(null);
     setLoading(false);
+
+
+    // Recent search history is deliberately preserved.
+    // History has its own dedicated clear operation.
 
   }
 
@@ -505,6 +589,17 @@ export default function App() {
           </p>
 
         )}
+
+
+        {/* PERSISTENT RECENT SEARCHES */}
+
+        <RecentSearches
+          searches={recentSearches}
+          onSelect={handleRecentSelect}
+          onRemove={removeSearch}
+          onClear={clearHistory}
+          disabled={loading}
+        />
 
       </header>
 
