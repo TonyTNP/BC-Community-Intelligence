@@ -9,6 +9,10 @@ export default defineConfig({
 
   test: {
 
+    // ==========================================
+    // TEST ENVIRONMENT
+    // ==========================================
+
     // Simulate a browser environment.
     environment: "jsdom",
 
@@ -18,40 +22,78 @@ export default defineConfig({
     // Explicitly import testing functions.
     globals: false,
 
-    // Discover our frontend test files.
+
+    // ==========================================
+    // TEST DISCOVERY
+    // ==========================================
+
     include: [
       "src/test/**/*.test.ts",
       "src/test/**/*.test.tsx",
     ],
+
+
+    // ==========================================
+    // TEST ISOLATION
+    // ==========================================
 
     // Prevent mocks from leaking between tests.
     clearMocks: true,
 
     restoreMocks: true,
 
-    // Code coverage configuration.
+
+    // ==========================================
+    // CODE COVERAGE
+    // ==========================================
+
     coverage: {
 
       provider: "v8",
 
+      // Generate human-readable and
+      // machine-readable coverage reports.
       reporter: [
         "text",
         "html",
+        "json",
         "json-summary",
       ],
 
       reportsDirectory: "./coverage",
 
+      // Include frontend production code.
       include: [
         "src/**/*.{ts,tsx}",
       ],
 
+      // Exclude test infrastructure,
+      // declarations and application bootstrap.
       exclude: [
         "src/test/**",
         "src/types/**",
         "src/main.tsx",
         "src/**/*.d.ts",
       ],
+
+
+      // ==========================================
+      // AUTOMATED QUALITY GATES
+      // ==========================================
+
+      // Fail coverage validation if any global
+      // metric falls below its required threshold.
+      thresholds: {
+
+        statements: 100,
+
+        branches: 100,
+
+        functions: 100,
+
+        lines: 100,
+
+      },
 
     },
 

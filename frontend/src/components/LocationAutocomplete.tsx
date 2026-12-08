@@ -28,9 +28,9 @@ interface LocationAutocompleteProps {
   value: string;
   onChange: (value: string) => void;
   onSelect: (location: LocationSuggestion) => void;
+  selectedLocation: LocationSuggestion | null;
   disabled?: boolean;
 }
-
 
 const DEBOUNCE_DELAY = 300;
 const MIN_QUERY_LENGTH = 2;
@@ -41,6 +41,7 @@ export default function LocationAutocomplete({
   value,
   onChange,
   onSelect,
+  selectedLocation, 
   disabled = false,
 }: LocationAutocompleteProps) {
 
@@ -61,8 +62,15 @@ export default function LocationAutocomplete({
 
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const [selectedValue, setSelectedValue] =
-    useState<string | null>(null);
+  const selectedValue = selectedLocation
+  ? [
+      selectedLocation.city,
+      selectedLocation.province ||
+        selectedLocation.country,
+    ]
+      .filter(Boolean)
+      .join(", ")
+  : null;
 
   const listboxId = useId();
 
@@ -208,7 +216,7 @@ export default function LocationAutocomplete({
 
   function handleInputChange(nextValue: string) {
 
-    setSelectedValue(null);
+    
     setSuggestions([]);
     setStrategy("none");
     setError(null);
@@ -231,7 +239,6 @@ export default function LocationAutocomplete({
       .filter(Boolean)
       .join(", ");
 
-    setSelectedValue(label);
 
     setIsOpen(false);
     setSuggestions([]);
@@ -267,9 +274,9 @@ export default function LocationAutocomplete({
 
     }
 
-    if (!isOpen || suggestions.length === 0) {
-      return;
-    }
+    if (!showDropdown || suggestions.length === 0) {
+  return;
+}
 
     if (event.key === "ArrowDown") {
 

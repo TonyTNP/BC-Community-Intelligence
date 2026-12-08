@@ -1,0 +1,25 @@
+[run]
+# Measure backend application code.
+source = app
+
+# Measure alternative execution paths.
+branch = True
+
+
+[report]
+# Enforce complete statement and branch coverage.
+fail_under = 100
+
+# Display uncovered source lines.
+show_missing = True
+
+# Display coverage to two decimal places.
+precision = 2
+
+
+[html]
+directory = htmlcov
+
+
+[xml]
+output = coverage.xml

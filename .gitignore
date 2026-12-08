@@ -30,5 +30,7 @@ frontend/dist/
 .DS_Store
 # Raw geographic datasets
 data/raw/
-
+coverage.json
 frontend/coverage/
+
+# Backend JSON coverage report

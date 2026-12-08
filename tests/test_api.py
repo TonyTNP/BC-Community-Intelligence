@@ -392,4 +392,10 @@ def test_partial_service_failure(monkeypatch):
     )
 
     # Forecast insights should still be included.
-    assert "daily high temperatures" in data["summary"]
+    # A single forecast day uses singular wording.
+    assert (
+    "The forecast daily high for November 22 is 9°C."
+    in data["summary"]
+)
+
+    assert "Over the next 1 days" not in data["summary"]
