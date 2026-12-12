@@ -1,17 +1,33 @@
-
 import { useRef, useState } from "react";
+
+import LocationAutocomplete from "./components/LocationAutocomplete";
+import RecentSearches from "./components/RecentSearches";
 import TemperatureChart from "./components/charts/TemperatureChart";
+
+import { useRecentSearches } from "./hooks/useRecentSearches";
+
+import type { LocationSuggestion } from "./types/location";
+import {
+  isValidTemperature,
+  isValidNonnegativeMeasurement,
+  isValidWeatherCode,
+} from "./utils/environmentalValidation";
+
 import "./App.css";
 
-/**
- * Combined environmental data returned by FastAPI.
- */
+// ==========================================
+// ENVIRONMENTAL SNAPSHOT DATA CONTRACT
+// ==========================================
+
 type Snapshot = {
   location: {
+    id?: number | null;
     city: string;
     latitude: number;
     longitude: number;
     country: string | null;
+    province?: string | null;
+    region?: string | null;
   };
 
   weather: {
@@ -51,13 +67,20 @@ type Snapshot = {
 };
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+  import.meta.env.VITE_API_BASE_URL ||
+  "http://127.0.0.1:8000";
 
-/**
- * Convert Open-Meteo weather codes into readable descriptions.
- */
-function getWeatherDescription(code: number | null): string {
-  if (code === null) return "Conditions unavailable";
+// ==========================================
+// WEATHER PRESENTATION UTILITIES
+// ==========================================
+
+
+function getWeatherDescription(
+  code: unknown
+): string {
+  if (!isValidWeatherCode(code)) {
+    return "Conditions unavailable";
+  }
 
   if (code === 0) return "Clear sky";
   if (code === 1) return "Mainly clear";
@@ -82,18 +105,18 @@ function getWeatherDescription(code: number | null): string {
     return "Rain showers";
   }
 
-  if ([95, 96, 99].includes(code)) {
-    return "Thunderstorms";
-  }
-
-  return "Mixed conditions";
+  // Remaining validated codes: 95, 96 and 99.
+  return "Thunderstorms";
 }
 
-/**
- * Select a weather icon based on the weather code.
- */
-function getWeatherIcon(code: number | null): string {
-  if (code === null) return "🌡️";
+
+
+function getWeatherIcon(
+  code: unknown
+): string {
+  if (!isValidWeatherCode(code)) {
+    return "🌡️";
+  }
 
   if (code === 0 || code === 1) return "☀️";
   if (code === 2) return "🌤️";
@@ -102,7 +125,11 @@ function getWeatherIcon(code: number | null): string {
   if ([45, 48].includes(code)) return "🌫️";
 
   if (
-    [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)
+    [
+      51, 53, 55, 56, 57,
+      61, 63, 65, 66, 67,
+      80, 81, 82,
+    ].includes(code)
   ) {
     return "🌧️";
   }
@@ -111,18 +138,21 @@ function getWeatherIcon(code: number | null): string {
     return "❄️";
   }
 
-  if ([95, 96, 99].includes(code)) {
-    return "⛈️";
-  }
-
-  return "🌤️";
+  // Remaining validated codes: 95, 96 and 99.
+  return "⛈️";
 }
 
-/**
- * Classify the European Air Quality Index.
- */
-function getAirQualityDescription(aqi: number | null): string {
-  if (aqi === null) return "Unavailable";
+// ==========================================
+// AIR QUALITY PRESENTATION UTILITIES
+// ==========================================
+
+
+function getAirQualityDescription(
+  aqi: unknown
+): string {
+  if (!isValidNonnegativeMeasurement(aqi)) {
+    return "Unavailable";
+  }
 
   if (aqi <= 20) return "Good";
   if (aqi <= 40) return "Fair";
@@ -133,58 +163,146 @@ function getAirQualityDescription(aqi: number | null): string {
   return "Extremely poor";
 }
 
-/**
- * Format a numeric measurement and its unit.
- */
+
+
 function formatMeasurement(
-  value: number | null,
+  value: unknown,
   unit: string,
-  digits = 1
+  digits = 1,
+  validator: (value: unknown) => value is number =
+    isValidTemperature
 ): string {
-  if (value === null || !Number.isFinite(value)) {
+  if (!validator(value)) {
     return "Unavailable";
   }
 
   return `${value.toFixed(digits)}${unit}`;
 }
 
+
+// ==========================================
+// GEOGRAPHIC PRESENTATION UTILITIES
+// ==========================================
+
+function formatLocationLabel(
+  location: LocationSuggestion
+): string {
+  return [
+    location.city,
+    location.province || location.country,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+// ==========================================
+// MAIN APPLICATION
+// ==========================================
+
 export default function App() {
   const [city, setCity] = useState("");
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  // Used to ignore responses from outdated searches.
+  const [selectedLocation, setSelectedLocation] =
+    useState<LocationSuggestion | null>(null);
+
+  const [snapshot, setSnapshot] =
+    useState<Snapshot | null>(null);
+
+  const [loading, setLoading] = useState(false);
+
+  const [error, setError] =
+    useState<string | null>(null);
+
+  // Prevent obsolete responses from updating the dashboard.
   const searchIdRef = useRef(0);
 
-  /**
-   * Fetch the complete community snapshot using one API request.
-   */
-  async function handleSearch() {
-    const requestedCity = city.trim();
+  // Synchronous guard against overlapping submissions.
+  const requestInProgressRef = useRef(false);
 
-    if (!requestedCity) {
-      setError("Please enter a city to explore.");
+  // ==========================================
+  // RECENT SEARCHES STATE MANAGEMENT
+  // ==========================================
+
+  const {
+    recentSearches,
+    recordSearch,
+    removeSearch,
+    clearHistory,
+  } = useRecentSearches();
+
+  // ==========================================
+  // COMMUNITY INPUT AND SELECTION
+  // ==========================================
+
+  function handleCityChange(value: string) {
+    setCity(value);
+    setSelectedLocation(null);
+    setError(null);
+  }
+
+  function handleLocationSelect(
+    location: LocationSuggestion
+  ) {
+    setSelectedLocation(location);
+    setError(null);
+  }
+
+  // ==========================================
+  // SHARED SNAPSHOT RETRIEVAL FUNCTION
+  // ==========================================
+
+  /**
+   * Retrieve and validate environmental information
+   * using an explicitly supplied geographic location.
+   *
+   * Used by both standard searches and recent searches.
+   */
+  async function fetchCommunitySnapshot(
+    location: LocationSuggestion
+  ) {
+    // Both entry-point handlers synchronously guard
+    // against overlapping active submissions.
+    const requestedLocationId = location.id;
+
+    const requestedCity =
+      formatLocationLabel(location);
+
+    // Validate the geographic identifier.
+    if (
+      !Number.isSafeInteger(requestedLocationId) ||
+      requestedLocationId <= 0
+    ) {
+      setError(
+        "The selected community is invalid. Please select another community."
+      );
+
       return;
     }
 
+    // Generate a unique identifier for this search.
     const searchId = ++searchIdRef.current;
+
+    requestInProgressRef.current = true;
 
     setLoading(true);
     setError(null);
     setSnapshot(null);
 
     try {
+      // Geographic identity is the source of truth.
+      const params = new URLSearchParams({
+        location_id: String(requestedLocationId),
+      });
+
       const response = await fetch(
-        `${API_BASE_URL}/community-snapshot?city=${encodeURIComponent(
-          requestedCity
-        )}`
+        `${API_BASE_URL}/community-snapshot?${params.toString()}`
       );
 
+      // Handle unsuccessful API responses.
       if (!response.ok) {
         if (response.status === 404) {
           throw new Error(
-            `We couldn't find "${requestedCity}". Please try another city.`
+            `We couldn't retrieve data for "${requestedCity}". Please select another community.`
           );
         }
 
@@ -195,13 +313,25 @@ export default function App() {
 
       const data: Snapshot = await response.json();
 
-      // Prevent an older search from overwriting a newer result.
+      // Ignore obsolete responses.
       if (searchId !== searchIdRef.current) {
         return;
       }
 
+      // Validate the returned geographic identity.
+      if (data.location?.id !== requestedLocationId) {
+        throw new Error(
+          "The returned community does not match your selection. Please try again."
+        );
+      }
+
+      // Publish the validated environmental snapshot.
       setSnapshot(data);
+
+      // Record only successfully retrieved snapshots.
+      recordSearch(location);
     } catch (caughtError) {
+      // Ignore errors from obsolete requests.
       if (searchId !== searchIdRef.current) {
         return;
       }
@@ -212,33 +342,111 @@ export default function App() {
           : "An unexpected error occurred."
       );
     } finally {
+      // An obsolete request must not reset
+      // the state of a newer active request.
       if (searchId === searchIdRef.current) {
+        requestInProgressRef.current = false;
+
         setLoading(false);
       }
     }
   }
 
-  /**
-   * Reset the dashboard and invalidate pending searches.
-   */
+  // ==========================================
+  // STANDARD COMMUNITY SEARCH
+  // ==========================================
+
+  async function handleSearch() {
+    if (requestInProgressRef.current) {
+      return;
+    }
+
+    // Validate the search input.
+    if (!city.trim()) {
+      setError(
+        "Please enter a Canadian community to explore."
+      );
+
+      return;
+    }
+
+    // Require explicit geographic selection.
+    if (!selectedLocation) {
+      setError(
+        "Please select a community from the search suggestions before exploring."
+      );
+
+      return;
+    }
+
+    // Delegate retrieval to the shared function.
+    await fetchCommunitySnapshot(selectedLocation);
+  }
+
+  // ==========================================
+  // RECENT COMMUNITY EXPLORATION
+  // ==========================================
+
+  function handleRecentSelect(
+    location: LocationSuggestion
+  ) {
+    if (requestInProgressRef.current) {
+      return;
+    }
+
+    // Synchronize the search input with the selected
+    // recent community.
+    setCity(formatLocationLabel(location));
+
+    setSelectedLocation(location);
+
+    setError(null);
+
+    // Pass the location directly to avoid reading
+    // stale React state after setSelectedLocation().
+    void fetchCommunitySnapshot(location);
+  }
+
+  // ==========================================
+  // DASHBOARD RESET
+  // ==========================================
+
   function handleClear() {
+    // Invalidate any pending snapshot response.
     searchIdRef.current += 1;
 
+    requestInProgressRef.current = false;
+
     setCity("");
+    setSelectedLocation(null);
     setSnapshot(null);
     setError(null);
     setLoading(false);
+
+    // Recent search history is deliberately preserved.
+    // History has its own dedicated clear operation.
   }
+
+  // ==========================================
+  // ENVIRONMENTAL DATA REFERENCES
+  // ==========================================
 
   const weather = snapshot?.weather;
   const airQuality = snapshot?.air_quality;
   const forecast = snapshot?.forecast;
 
+  // ==========================================
+  // APPLICATION RENDERING
+  // ==========================================
+
   return (
     <div className="app-shell">
       {/* HERO */}
+
       <header className="hero">
-        <p className="eyebrow">COMMUNITY COMPASS</p>
+        <p className="eyebrow">
+          COMMUNITY COMPASS
+        </p>
 
         <h1>
           Understand your community,
@@ -251,7 +459,8 @@ export default function App() {
           temperature trends for communities across Canada.
         </p>
 
-        {/* SEARCH */}
+        {/* INTELLIGENT COMMUNITY SEARCH */}
+
         <form
           className="search-row"
           onSubmit={(event) => {
@@ -259,15 +468,17 @@ export default function App() {
             void handleSearch();
           }}
         >
-          <input
-            type="text"
-            value={city}
-            onChange={(event) => setCity(event.target.value)}
-            placeholder="Search a Canadian city..."
-            aria-label="City"
-          />
-
-          <button type="submit" disabled={loading}>
+          <LocationAutocomplete
+          value={city}
+          onChange={handleCityChange}
+          onSelect={handleLocationSelect}
+          selectedLocation={selectedLocation}
+          disabled={loading}
+        />
+          <button
+            type="submit"
+            disabled={loading}
+          >
             {loading ? "Exploring..." : "Explore"}
           </button>
 
@@ -275,68 +486,119 @@ export default function App() {
             type="button"
             className="clear-button"
             onClick={handleClear}
-            disabled={!city && !snapshot && !error && !loading}
+            disabled={
+              !city &&
+              !snapshot &&
+              !error &&
+              !loading
+            }
           >
             Clear
           </button>
         </form>
 
+        {/* VALIDATION AND ERROR MESSAGES */}
+
         {error && (
-          <p className="error-message" role="alert">
+          <p
+            className="error-message"
+            role="alert"
+          >
             {error}
           </p>
         )}
+
+        {/* PERSISTENT RECENT SEARCHES */}
+
+        <RecentSearches
+          searches={recentSearches}
+          onSelect={handleRecentSelect}
+          onRemove={removeSearch}
+          onClear={clearHistory}
+          disabled={loading}
+        />
       </header>
 
       {/* DASHBOARD */}
+
       <main className="dashboard">
+        {/* WELCOME STATE */}
+
         {!snapshot && !loading && !error && (
           <section className="welcome-section">
-            <h2>Explore environmental intelligence</h2>
+            <h2>
+              Explore environmental intelligence
+            </h2>
 
             <p>
-              Search for a community to view current conditions,
-              air-quality measurements, and a seven-day temperature
-              outlook.
+              Search for a community and select it from
+              the suggestions to view current conditions,
+              air-quality measurements, and a seven-day
+              temperature outlook.
             </p>
           </section>
         )}
 
+        {/* LOADING STATE */}
+
         {loading && (
-          <section className="loading-section" role="status">
-            <p>Gathering environmental intelligence...</p>
+          <section
+            className="loading-section"
+            role="status"
+          >
+            <p>
+              Gathering environmental intelligence...
+            </p>
           </section>
         )}
+
+        {/* VALIDATED COMMUNITY SNAPSHOT */}
 
         {snapshot && (
           <>
             {/* LOCATION */}
+
             <section className="location-heading">
               <div>
-                <p className="section-label">COMMUNITY OVERVIEW</p>
+                <p className="section-label">
+                  COMMUNITY OVERVIEW
+                </p>
 
                 <h2>
-                  {snapshot.location.city}
-                  {snapshot.location.country
-                    ? `, ${snapshot.location.country}`
-                    : ""}
+                  {[
+                    snapshot.location.city,
+                    snapshot.location.province ||
+                      snapshot.location.country,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
                 </h2>
 
                 <p className="updated-text">
-                  Current environmental conditions and forecast
-                  insights.
+                  Current environmental conditions and
+                  forecast insights.
                 </p>
               </div>
             </section>
 
             {/* WEATHER AND AIR QUALITY */}
+
             <section className="card-grid">
+              {/* CURRENT WEATHER CARD */}
+
               <article className="data-card">
                 <div className="card-header">
-                  <p className="card-label">CURRENT WEATHER</p>
+                  <p className="card-label">
+                    CURRENT WEATHER
+                  </p>
 
-                  <span className="status-icon" aria-hidden="true">
-                    {getWeatherIcon(weather?.weather_code ?? null)}
+                  <span
+                    className="status-icon"
+                    aria-hidden="true"
+                  >
+                    {getWeatherIcon(
+                      weather?.weather_code ?? null
+                    )}
                   </span>
                 </div>
 
@@ -350,15 +612,19 @@ export default function App() {
                     </h3>
 
                     <p className="condition-label">
-                      {getWeatherDescription(weather.weather_code)}
+                      {getWeatherDescription(
+                        weather.weather_code
+                      )}
                     </p>
 
                     <p className="secondary-value">
                       Wind speed:{" "}
                       {formatMeasurement(
-                        weather.wind_speed_kmh,
-                        " km/h"
-                      )}
+                      weather.wind_speed_kmh,
+                      " km/h",
+                      1,
+                      isValidNonnegativeMeasurement
+                    )}
                     </p>
                   </>
                 ) : (
@@ -370,11 +636,18 @@ export default function App() {
                 )}
               </article>
 
+              {/* AIR QUALITY CARD */}
+
               <article className="data-card">
                 <div className="card-header">
-                  <p className="card-label">AIR QUALITY</p>
+                  <p className="card-label">
+                    AIR QUALITY
+                  </p>
 
-                  <span className="status-icon" aria-hidden="true">
+                  <span
+                    className="status-icon"
+                    aria-hidden="true"
+                  >
                     🍃
                   </span>
                 </div>
@@ -389,21 +662,28 @@ export default function App() {
 
                     <p className="condition-label">
                       European AQI:{" "}
-                      {airQuality.european_aqi ?? "Unavailable"}
-                    </p>
+                      {isValidNonnegativeMeasurement(
+                      airQuality.european_aqi
+                    )
+                      ? airQuality.european_aqi
+                      : "Unavailable"}
+                        </p>
 
                     <p className="secondary-value">
                       PM2.5:{" "}
                       {formatMeasurement(
-                        airQuality.pm2_5,
-                        " µg/m³"
-                      )}
+                      airQuality.pm2_5,
+                      " µg/m³",
+                      1,
+                      isValidNonnegativeMeasurement
+                    )}
                     </p>
                   </>
                 ) : (
                   <div className="unavailable-state">
                     <p className="secondary-value">
-                      Air-quality data is temporarily unavailable.
+                      Air-quality data is temporarily
+                      unavailable.
                     </p>
                   </div>
                 )}
@@ -411,52 +691,64 @@ export default function App() {
             </section>
 
             {/* COMMUNITY SUMMARY */}
+
             <section className="summary-card">
-              <p className="section-label">COMMUNITY SNAPSHOT</p>
+              <p className="section-label">
+                COMMUNITY SNAPSHOT
+              </p>
 
-              <h2>Your environmental outlook</h2>
+              <h2>
+                Your environmental outlook
+              </h2>
 
-              <p>{snapshot.summary}</p>
+              <p>
+                {snapshot.summary}
+              </p>
             </section>
 
             {/* SEVEN-DAY TEMPERATURE FORECAST */}
-            {forecast?.status === "available" &&
-              forecast.daily.length > 0 && (
-                <TemperatureChart data={forecast.daily} />
-              )}
+
+            {forecast?.status === "available" && (
+              <TemperatureChart
+                data={forecast.daily}
+              />
+            )}
 
             {forecast?.status === "unavailable" && (
-              <p className="forecast-error" role="status">
-                The seven-day temperature forecast is temporarily
-                unavailable. Current environmental information
-                remains available above.
+              <p
+                className="forecast-error"
+                role="status"
+              >
+                The seven-day temperature forecast is
+                temporarily unavailable. Current environmental
+                information remains available above.
               </p>
             )}
 
-            {/* DATA ATTRIBUTION */}
-            {/* DATA ATTRIBUTION */}
+            {/* DATA ATTRIBUTION AND DEVELOPER CREDIT */}
+
             <footer className="dashboard-footer">
-  <p>
-    Environmental data provided by Open-Meteo.
-    Information is subject to updates.
-  </p>
+              <p>
+                Environmental data provided by Open-Meteo.
+                Information is subject to updates.
+              </p>
 
-  <p className="developer-credit">
-    Designed &amp; developed by{" "}
-    <a
-      href="https://github.com/TonyTNP"
-      target="_blank"
-      rel="noopener noreferrer"
-    >
-      Ashton Majachani
-    </a>
-  </p>
+              <p className="developer-credit">
+                Designed &amp; developed by{" "}
 
-  <p className="copyright">
-    © {new Date().getFullYear()} Community Compass
-  </p>
-</footer>
+                <a
+                  href="https://github.com/TonyTNP"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Ashton Majachani
+                </a>
+              </p>
 
+              <p className="copyright">
+                © {new Date().getFullYear()} Community Compass
+              </p>
+            </footer>
           </>
         )}
       </main>

@@ -1,0 +1,332 @@
+/* ==========================================
+   RECENT SEARCHES CONTAINER
+   ========================================== */
+
+.recent-searches {
+  width: 100%;
+  max-width: 760px;
+
+  margin: 24px auto 0;
+  padding: 18px;
+
+  box-sizing: border-box;
+
+  background: #f6faf7;
+  border: 1px solid #dce7df;
+  border-radius: 16px;
+
+  text-align: left;
+}
+
+
+/* ==========================================
+   HISTORY HEADER
+   ========================================== */
+
+.recent-searches-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.recent-searches-heading {
+  display: flex;
+  align-items: center;
+
+  gap: 8px;
+}
+
+.recent-searches-heading h2 {
+  margin: 0;
+
+  font-size: 15px;
+  font-weight: 700;
+
+  color: #184c36;
+}
+
+.recent-searches-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+
+  box-sizing: border-box;
+
+  background: #e4f1e8;
+  border-radius: 20px;
+
+  color: #176b4d;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+
+/* ==========================================
+   CLEAR HISTORY BUTTON
+   ========================================== */
+
+.recent-searches .recent-clear-button {
+  padding: 6px 8px;
+
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+
+  color: #61766a;
+
+  font-size: 12px;
+  font-weight: 500;
+
+  cursor: pointer;
+  box-shadow: none;
+
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.recent-searches .recent-clear-button:hover {
+  background: #fceaea;
+  color: #b42318;
+}
+
+
+/* ==========================================
+   HISTORY LIST
+   ========================================== */
+
+.recent-searches-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  gap: 10px;
+
+  margin: 0;
+  padding: 0;
+
+  list-style: none;
+}
+
+
+/* ==========================================
+   INDIVIDUAL HISTORY ITEM
+   ========================================== */
+
+.recent-search-item {
+  display: flex;
+  align-items: center;
+
+  min-width: 0;
+
+  background: #ffffff;
+  border: 1px solid #dce7df;
+  border-radius: 12px;
+
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.recent-search-item:hover {
+  background: #fafffb;
+  border-color: #9dc8ad;
+}
+
+
+/* ==========================================
+   COMMUNITY SELECTION BUTTON
+   ========================================== */
+
+.recent-searches .recent-location-button {
+  display: flex;
+  align-items: center;
+
+  flex: 1;
+  min-width: 0;
+
+  gap: 10px;
+  padding: 12px;
+
+  background: transparent;
+  border: none;
+  border-radius: 12px;
+
+  color: #184c36;
+  text-align: left;
+
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.recent-searches .recent-location-button:hover {
+  background: #edf7ef;
+}
+
+
+/* ==========================================
+   LOCATION ICON
+   ========================================== */
+
+.recent-location-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
+
+  width: 36px;
+  height: 36px;
+
+  background: #e7f3eb;
+  border-radius: 10px;
+
+  font-size: 16px;
+}
+
+
+/* ==========================================
+   LOCATION INFORMATION
+   ========================================== */
+
+.recent-location-details {
+  display: flex;
+  flex-direction: column;
+
+  flex: 1;
+  min-width: 0;
+
+  gap: 4px;
+}
+
+.recent-location-name {
+  color: #184c36;
+
+  font-size: 14px;
+  font-weight: 600;
+
+  overflow-wrap: anywhere;
+}
+
+.recent-location-region {
+  color: #61766a;
+
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+
+  overflow-wrap: anywhere;
+}
+
+.recent-location-extra {
+  display: flex;
+  flex-direction: column;
+
+  gap: 3px;
+
+  margin-top: 4px;
+  padding-top: 5px;
+
+  border-top: 1px dashed #dce7df;
+
+  color: #61766a;
+  font-size: 10px;
+  font-weight: 400;
+
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.recent-location-arrow {
+  flex-shrink: 0;
+
+  color: #279b75;
+  font-size: 16px;
+}
+
+
+/* ==========================================
+   REMOVE ENTRY BUTTON
+   ========================================== */
+
+.recent-searches .recent-remove-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
+
+  width: 32px;
+  height: 32px;
+
+  margin-right: 6px;
+  padding: 0;
+
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+
+  color: #82968a;
+  font-size: 22px;
+  font-weight: 400;
+
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.recent-searches .recent-remove-button:hover {
+  background: #fceaea;
+  color: #b42318;
+}
+
+
+/* ==========================================
+   ACCESSIBILITY
+   ========================================== */
+
+.recent-searches button:focus-visible {
+  outline: 2px solid #279b75;
+  outline-offset: 2px;
+}
+
+.recent-searches button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+
+/* ==========================================
+   RESPONSIVE MOBILE LAYOUT
+   ========================================== */
+
+@media (max-width: 600px) {
+
+  .recent-searches {
+    margin-top: 18px;
+    padding: 12px;
+  }
+
+  .recent-searches-list {
+    grid-template-columns: 1fr;
+  }
+
+  .recent-searches-heading h2 {
+    font-size: 14px;
+  }
+
+  .recent-location-name {
+    font-size: 13px;
+  }
+
+  .recent-location-button {
+    padding: 10px;
+  }
+
+}

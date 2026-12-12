@@ -1,0 +1,167 @@
+
+name: Community Compass CI
+
+on:
+  push:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend Quality Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Configure Python
+        uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            constraints.txt
+
+      - name: Display Python runtime
+        run: python --version
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install -r requirements-dev.txt
+
+      - name: Validate backend dependencies
+        run: python -m pip check
+
+      - name: Execute backend quality gate
+        run: |
+          python -m pytest \
+            --cov=app \
+            --cov-report=term-missing \
+            --cov-report=html \
+            --cov-report=xml
+
+      - name: Generate backend JSON coverage report
+        run: python -m coverage json -o coverage.json
+
+      - name: Verify backend coverage completeness
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(
+              Path("coverage.json").read_text()
+          )
+
+          production = {
+              path.resolve()
+              for path in Path("app").rglob("*.py")
+          }
+
+          measured = {
+              Path(path).resolve()
+              for path in report["files"]
+          }
+
+          missing = production - measured
+          totals = report["totals"]
+
+          print("Production files:", len(production))
+          print("Measured files:", len(production & measured))
+          print("Unmeasured files:", len(missing))
+          print("Missing statements:", totals["missing_lines"])
+          print("Missing branches:", totals["missing_branches"])
+
+          assert not missing, f"Unmeasured files: {missing}"
+          assert totals["missing_lines"] == 0
+          assert totals["missing_branches"] == 0
+
+          print("SUCCESS: Complete backend coverage verified.")
+          PY
+
+      - name: Upload backend coverage reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: backend-coverage
+          path: |
+            coverage.xml
+            coverage.json
+            htmlcov/
+          retention-days: 14
+          if-no-files-found: warn
+
+  frontend:
+    name: Frontend Quality Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Configure Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Configure npm
+        run: |
+          NPM_VERSION=$(node -p "require('./package.json').packageManager.split('@').pop()")
+          npm install --global "npm@$NPM_VERSION"
+
+      - name: Display frontend runtime versions
+        run: |
+          node --version
+          npm --version
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Validate TypeScript
+        run: npm run typecheck
+
+      - name: Execute linting
+        run: npm run lint
+
+      - name: Execute frontend quality gate
+        run: npm run test:coverage
+
+      - name: Build production application
+        run: npm run build
+
+      - name: Upload frontend coverage reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: frontend-coverage
+          path: frontend/coverage/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Upload production build
+        uses: actions/upload-artifact@v6
+        with:
+          name: frontend-production-build
+          path: frontend/dist/
+          retention-days: 14
+          if-no-files-found: error
