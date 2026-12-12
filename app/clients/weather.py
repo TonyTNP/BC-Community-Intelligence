@@ -1,9 +1,13 @@
+
 """
 Open-Meteo weather and forecast client.
 
 Supports standalone and combined retrieval with shared
-HTTP handling and independent environmental validation.
+HTTP handling, rate-limit protection, operational
+observability and independent environmental validation.
 """
+
+import logging
 
 from datetime import date, timezone
 from email.utils import parsedate_to_datetime
@@ -21,6 +25,9 @@ from app.utils.environmental_validation import (
 )
 
 
+logger = logging.getLogger(__name__)
+
+
 WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 
 CURRENT_WEATHER_FIELDS = (
@@ -33,8 +40,24 @@ REQUEST_TIMEOUT = 10.0
 
 DEFAULT_COOLDOWN_SECONDS = 60.0
 
+MAX_LOGGED_HEADER_LENGTH = 128
+
 # Shared by all weather retrieval functions in this process.
 _cooldown_until = 0.0
+
+
+def _safe_header_value(
+    headers: httpx.Headers,
+    name: str,
+) -> str | None:
+    """Extract a bounded header value for diagnostic logging."""
+
+    value = headers.get(name)
+
+    if value is None:
+        return None
+
+    return value[:MAX_LOGGED_HEADER_LENGTH]
 
 
 def _parse_retry_after(value: str) -> float:
@@ -83,7 +106,7 @@ def _parse_rate_limit_reset(value: str) -> float:
 
 
 def _activate_cooldown(headers: httpx.Headers) -> None:
-    """Establish a conservative monotonic cooldown deadline."""
+    """Establish and log a conservative monotonic cooldown."""
 
     global _cooldown_until
 
@@ -103,11 +126,21 @@ def _activate_cooldown(headers: httpx.Headers) -> None:
     if duration <= 0:
         duration = DEFAULT_COOLDOWN_SECONDS
 
+    now = _monotonic()
+
     # Never shorten a deadline established by another
     # request that was already in flight.
     _cooldown_until = max(
         _cooldown_until,
-        _monotonic() + duration,
+        now + duration,
+    )
+
+    logger.warning(
+        "event=weather_cooldown_activated "
+        "cooldown_seconds=%.1f "
+        "requested_cooldown_seconds=%.1f",
+        _cooldown_until - now,
+        duration,
     )
 
 
@@ -123,9 +156,17 @@ def _unavailable(error: str) -> dict:
 async def _request_weather_data(
     params: dict,
 ) -> tuple[object, str | None]:
-    """Retrieve data using shared HTTP exception handling."""
+    """Retrieve data with shared HTTP handling and observability."""
 
-    if _monotonic() < _cooldown_until:
+    now = _monotonic()
+
+    if now < _cooldown_until:
+        logger.debug(
+            "event=weather_request_suppressed "
+            "remaining_seconds=%.1f",
+            _cooldown_until - now,
+        )
+
         return None, "service returned HTTP 429"
 
     try:
@@ -138,24 +179,93 @@ async def _request_weather_data(
 
             response.raise_for_status()
 
-            return response.json(), None
+            data = response.json()
+
+            logger.info(
+                "event=weather_upstream_success "
+                "status_code=%d",
+                response.status_code,
+            )
+
+            return data, None
 
     except httpx.TimeoutException:
+        logger.warning(
+            "event=weather_upstream_timeout "
+            "timeout_seconds=%.1f",
+            REQUEST_TIMEOUT,
+        )
+
         return None, "service timed out"
 
     except httpx.HTTPStatusError as exc:
-        if exc.response.status_code == 429:
-            _activate_cooldown(exc.response.headers)
+        status_code = exc.response.status_code
+
+        if status_code == 429:
+            headers = exc.response.headers
+
+            logger.warning(
+                "event=weather_upstream_rate_limited "
+                "status_code=%d "
+                "retry_after=%r "
+                "rate_limit_cost=%r "
+                "rate_limit_limit=%r "
+                "rate_limit_remaining=%r "
+                "rate_limit_reset=%r "
+                "rate_limit_window=%r",
+                status_code,
+                _safe_header_value(
+                    headers,
+                    "Retry-After",
+                ),
+                _safe_header_value(
+                    headers,
+                    "X-RateLimit-Cost",
+                ),
+                _safe_header_value(
+                    headers,
+                    "X-RateLimit-Limit",
+                ),
+                _safe_header_value(
+                    headers,
+                    "X-RateLimit-Remaining",
+                ),
+                _safe_header_value(
+                    headers,
+                    "X-RateLimit-Reset",
+                ),
+                _safe_header_value(
+                    headers,
+                    "X-RateLimit-Window",
+                ),
+            )
+
+            _activate_cooldown(headers)
+
+        else:
+            logger.warning(
+                "event=weather_upstream_http_error "
+                "status_code=%d",
+                status_code,
+            )
 
         return (
             None,
-            f"service returned HTTP {exc.response.status_code}",
+            f"service returned HTTP {status_code}",
         )
 
     except httpx.RequestError:
+        logger.warning(
+            "event=weather_upstream_request_failed"
+        )
+
         return None, "service request failed"
 
     except ValueError:
+        logger.warning(
+            "event=weather_upstream_invalid_json"
+        )
+
         return None, "service returned invalid JSON"
 
 
