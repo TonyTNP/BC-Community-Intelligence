@@ -112,19 +112,24 @@ def test_community_snapshot_success(monkeypatch):
         mock_get_coordinates,
     )
 
-    monkeypatch.setattr(
-        "app.main.get_weather",
-        mock_get_weather,
-    )
 
     monkeypatch.setattr(
         "app.main.get_air_quality",
         mock_get_air_quality,
     )
 
+    async def mock_get_weather_and_forecast(
+        latitude: float,
+        longitude: float,
+    ):
+        return (
+            await mock_get_weather(latitude, longitude),
+            await mock_get_daily_forecast(latitude, longitude),
+        )
+
     monkeypatch.setattr(
-        "app.main.get_daily_forecast",
-        mock_get_daily_forecast,
+        "app.main.get_weather_and_forecast",
+        mock_get_weather_and_forecast,
     )
 
     # Request the aggregated community snapshot.
@@ -214,11 +219,11 @@ def test_forecast_service_failure(monkeypatch):
             "european_aqi": 21.0,
         }
 
-    # Simulate a handled upstream forecast failure.
+    # Simulate independent forecast payload validation failure.
     async def mock_get_daily_forecast(latitude: float, longitude: float):
         return {
             "status": "unavailable",
-            "error": "Forecast service timed out",
+            "error": "Incomplete seven-day forecast data",
         }
 
     # Replace external service functions with mocks.
@@ -227,19 +232,24 @@ def test_forecast_service_failure(monkeypatch):
         mock_get_coordinates,
     )
 
-    monkeypatch.setattr(
-        "app.main.get_weather",
-        mock_get_weather,
-    )
 
     monkeypatch.setattr(
         "app.main.get_air_quality",
         mock_get_air_quality,
     )
 
+    async def mock_get_weather_and_forecast(
+        latitude: float,
+        longitude: float,
+    ):
+        return (
+            await mock_get_weather(latitude, longitude),
+            await mock_get_daily_forecast(latitude, longitude),
+        )
+
     monkeypatch.setattr(
-        "app.main.get_daily_forecast",
-        mock_get_daily_forecast,
+        "app.main.get_weather_and_forecast",
+        mock_get_weather_and_forecast,
     )
 
     # Request the aggregated community snapshot.
@@ -265,7 +275,7 @@ def test_forecast_service_failure(monkeypatch):
     # Forecast failure is reported without losing the snapshot.
     assert data["forecast"]["status"] == "unavailable"
     assert data["forecast"]["daily"] == []
-    assert data["forecast"]["error"] == "Forecast service timed out"
+    assert data["forecast"]["error"] == "Incomplete seven-day forecast data"
 
     # Only two of the three services succeeded.
     assert data["execution"]["services_requested"] == 3
@@ -336,19 +346,24 @@ def test_partial_service_failure(monkeypatch):
         mock_get_coordinates,
     )
 
-    monkeypatch.setattr(
-        "app.main.get_weather",
-        mock_get_weather,
-    )
 
     monkeypatch.setattr(
         "app.main.get_air_quality",
         mock_get_air_quality,
     )
 
+    async def mock_get_weather_and_forecast(
+        latitude: float,
+        longitude: float,
+    ):
+        return (
+            await mock_get_weather(latitude, longitude),
+            await mock_get_daily_forecast(latitude, longitude),
+        )
+
     monkeypatch.setattr(
-        "app.main.get_daily_forecast",
-        mock_get_daily_forecast,
+        "app.main.get_weather_and_forecast",
+        mock_get_weather_and_forecast,
     )
 
     # Request the community snapshot.

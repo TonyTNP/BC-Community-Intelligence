@@ -1606,3 +1606,536 @@ async def test_forecast_preserves_valid_calendar_transition(
             )
         ],
     }
+
+# ==========================================
+# COMBINED WEATHER AND FORECAST RETRIEVAL
+# ==========================================
+
+
+def combined_weather_payload():
+    """Return valid current weather and seven-day forecast."""
+
+    return {
+        "current": {
+            "temperature_2m": 7.2,
+            "wind_speed_10m": 23.5,
+            "weather_code": 3,
+        },
+        **forecast_payload(),
+    }
+
+
+def expected_combined_weather():
+    return {
+        "status": "available",
+        "temperature_c": 7.2,
+        "wind_speed_kmh": 23.5,
+        "weather_code": 3,
+    }
+
+
+def expected_combined_forecast():
+    return {
+        "status": "available",
+        "daily": [
+            {
+                "date": date,
+                "temperature_c": temperature,
+            }
+            for date, temperature in zip(
+                DATES,
+                TEMPERATURES,
+            )
+        ],
+    }
+
+
+@pytest.mark.asyncio
+async def test_combined_weather_success(mock_http):
+    from app.clients.weather import get_weather_and_forecast
+
+    mock_json_response(
+        mock_http,
+        combined_weather_payload(),
+    )
+
+    weather, forecast = await get_weather_and_forecast(
+        LATITUDE,
+        LONGITUDE,
+    )
+
+    assert weather == expected_combined_weather()
+    assert forecast == expected_combined_forecast()
+
+
+@pytest.mark.asyncio
+async def test_combined_weather_request_contract(mock_http):
+    from app.clients.weather import get_weather_and_forecast
+
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+
+        return httpx.Response(
+            200,
+            json=combined_weather_payload(),
+        )
+
+    mock_http(handler)
+
+    await get_weather_and_forecast(
+        LATITUDE,
+        LONGITUDE,
+    )
+
+    assert len(requests) == 1
+
+    request = requests[0]
+
+    assert request.method == "GET"
+
+    assert str(
+        request.url.copy_with(query=None)
+    ) == WEATHER_URL
+
+    assert float(
+        request.url.params["latitude"]
+    ) == LATITUDE
+
+    assert float(
+        request.url.params["longitude"]
+    ) == LONGITUDE
+
+    assert request.url.params["current"] == (
+        "temperature_2m,wind_speed_10m,weather_code"
+    )
+
+    assert request.url.params["daily"] == (
+        "temperature_2m_max"
+    )
+
+    assert request.url.params["forecast_days"] == "7"
+
+    assert request.url.params["temperature_unit"] == (
+        "celsius"
+    )
+
+    assert request.url.params["timezone"] == "auto"
+
+    assert request.extensions["timeout"] == {
+        "connect": 10.0,
+        "read": 10.0,
+        "write": 10.0,
+        "pool": 10.0,
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "current",
+    [None, {}, [], "invalid", 123, True],
+)
+async def test_combined_weather_preserves_valid_forecast(
+    mock_http,
+    current,
+):
+    from app.clients.weather import get_weather_and_forecast
+
+    payload = combined_weather_payload()
+    payload["current"] = current
+
+    mock_json_response(mock_http, payload)
+
+    weather, forecast = await get_weather_and_forecast(
+        LATITUDE,
+        LONGITUDE,
+    )
+
+    assert weather == {
+        "status": "unavailable",
+        "error": "Weather data missing from response",
+    }
+
+    assert forecast == expected_combined_forecast()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "daily",
+    [None, [], "invalid", 123, True],
+)
+async def test_combined_weather_preserves_valid_current(
+    mock_http,
+    daily,
+):
+    from app.clients.weather import get_weather_and_forecast
+
+    payload = combined_weather_payload()
+    payload["daily"] = daily
+
+    mock_json_response(mock_http, payload)
+
+    weather, forecast = await get_weather_and_forecast(
+        LATITUDE,
+        LONGITUDE,
+    )
+
+    assert weather == expected_combined_weather()
+
+    assert forecast == {
+        "status": "unavailable",
+        "error": "Daily forecast data missing from response",
+    }
+
+
+@pytest.mark.asyncio
+async def test_combined_weather_preserves_partial_measurements(
+    mock_http,
+):
+    from app.clients.weather import get_weather_and_forecast
+
+    payload = combined_weather_payload()
+
+    payload["current"] = {
+        "temperature_2m": -5.5,
+        "wind_speed_10m": -10,
+        "weather_code": 999,
+    }
+
+    mock_json_response(mock_http, payload)
+
+    weather, forecast = await get_weather_and_forecast(
+        LATITUDE,
+        LONGITUDE,
+    )
+
+    assert weather == {
+        "status": "available",
+        "temperature_c": -5.5,
+        "wind_speed_kmh": None,
+        "weather_code": None,
+    }
+
+    assert forecast == expected_combined_forecast()
+
+
+@pytest.mark.asyncio
+async def test_combined_weather_rejects_all_invalid_measurements(
+    mock_http,
+):
+    from app.clients.weather import get_weather_and_forecast
+
+    payload = combined_weather_payload()
+
+    payload["current"] = {
+        "temperature_2m": "invalid",
+        "wind_speed_10m": -10,
+        "weather_code": 999,
+    }
+
+    mock_json_response(mock_http, payload)
+
+    weather, forecast = await get_weather_and_forecast(
+        LATITUDE,
+        LONGITUDE,
+    )
+
+    assert weather == {
+        "status": "unavailable",
+        "error": "No valid weather measurements returned",
+    }
+
+    assert forecast == expected_combined_forecast()
+
+
+@pytest.mark.asyncio
+async def test_combined_weather_incomplete_forecast(mock_http):
+    from app.clients.weather import get_weather_and_forecast
+
+    payload = combined_weather_payload()
+    payload["daily"]["time"] = DATES[:6]
+
+    mock_json_response(mock_http, payload)
+
+    weather, forecast = await get_weather_and_forecast(
+        LATITUDE,
+        LONGITUDE,
+    )
+
+    assert weather == expected_combined_weather()
+
+    assert forecast == {
+        "status": "unavailable",
+        "error": "Incomplete seven-day forecast data",
+    }
+
+
+@pytest.mark.asyncio
+async def test_combined_weather_invalid_forecast_value(mock_http):
+    from app.clients.weather import get_weather_and_forecast
+
+    payload = combined_weather_payload()
+    payload["daily"]["temperature_2m_max"][3] = True
+
+    mock_json_response(mock_http, payload)
+
+    weather, forecast = await get_weather_and_forecast(
+        LATITUDE,
+        LONGITUDE,
+    )
+
+    assert weather == expected_combined_weather()
+
+    assert forecast == {
+        "status": "unavailable",
+        "error": "Invalid forecast values returned",
+    }
+
+
+@pytest.mark.asyncio
+async def test_combined_weather_invalid_date_sequence(mock_http):
+    from app.clients.weather import get_weather_and_forecast
+
+    payload = combined_weather_payload()
+    payload["daily"]["time"][3] = DATES[2]
+
+    mock_json_response(mock_http, payload)
+
+    weather, forecast = await get_weather_and_forecast(
+        LATITUDE,
+        LONGITUDE,
+    )
+
+    assert weather == expected_combined_weather()
+
+    assert forecast == {
+        "status": "unavailable",
+        "error": "Forecast dates must be consecutive",
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "status_code",
+    [400, 401, 404, 429, 500, 502, 503, 504],
+)
+async def test_combined_weather_http_failure(
+    mock_http,
+    status_code,
+):
+    from app.clients.weather import get_weather_and_forecast
+
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+
+        return httpx.Response(
+            status_code,
+            json={"error": True},
+        )
+
+    mock_http(handler)
+
+    weather, forecast = await get_weather_and_forecast(
+        LATITUDE,
+        LONGITUDE,
+    )
+
+    assert len(requests) == 1
+
+    assert weather == {
+        "status": "unavailable",
+        "error": f"Weather service returned HTTP {status_code}",
+    }
+
+    assert forecast == {
+        "status": "unavailable",
+        "error": f"Forecast service returned HTTP {status_code}",
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "exception_type",
+    [
+        httpx.ConnectTimeout,
+        httpx.ReadTimeout,
+        httpx.WriteTimeout,
+        httpx.PoolTimeout,
+    ],
+)
+async def test_combined_weather_timeout(
+    mock_http,
+    exception_type,
+):
+    from app.clients.weather import get_weather_and_forecast
+
+    def handler(request):
+        raise exception_type(
+            "Simulated timeout",
+            request=request,
+        )
+
+    mock_http(handler)
+
+    weather, forecast = await get_weather_and_forecast(
+        LATITUDE,
+        LONGITUDE,
+    )
+
+    assert weather == {
+        "status": "unavailable",
+        "error": "Weather service timed out",
+    }
+
+    assert forecast == {
+        "status": "unavailable",
+        "error": "Forecast service timed out",
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "exception_type",
+    [
+        httpx.ConnectError,
+        httpx.ReadError,
+        httpx.WriteError,
+        httpx.RemoteProtocolError,
+    ],
+)
+async def test_combined_weather_network_failure(
+    mock_http,
+    exception_type,
+):
+    from app.clients.weather import get_weather_and_forecast
+
+    def handler(request):
+        raise exception_type(
+            "Simulated network failure",
+            request=request,
+        )
+
+    mock_http(handler)
+
+    weather, forecast = await get_weather_and_forecast(
+        LATITUDE,
+        LONGITUDE,
+    )
+
+    assert weather == {
+        "status": "unavailable",
+        "error": "Weather service request failed",
+    }
+
+    assert forecast == {
+        "status": "unavailable",
+        "error": "Forecast service request failed",
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"",
+        b"not valid JSON",
+        b"<html>Service unavailable</html>",
+        b'{"current":',
+    ],
+)
+async def test_combined_weather_invalid_json(
+    mock_http,
+    content,
+):
+    from app.clients.weather import get_weather_and_forecast
+
+    def handler(request):
+        return httpx.Response(
+            200,
+            content=content,
+            headers={
+                "Content-Type": "application/json",
+            },
+        )
+
+    mock_http(handler)
+
+    weather, forecast = await get_weather_and_forecast(
+        LATITUDE,
+        LONGITUDE,
+    )
+
+    assert weather == {
+        "status": "unavailable",
+        "error": "Weather service returned invalid JSON",
+    }
+
+    assert forecast == {
+        "status": "unavailable",
+        "error": "Forecast service returned invalid JSON",
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "payload",
+    [None, [], [1, 2, 3], "invalid", 123, True],
+)
+async def test_combined_weather_invalid_response_structure(
+    mock_http,
+    payload,
+):
+    import json
+
+    from app.clients.weather import get_weather_and_forecast
+
+    def handler(request):
+        return httpx.Response(
+            200,
+            content=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+            },
+        )
+
+    mock_http(handler)
+
+    weather, forecast = await get_weather_and_forecast(
+        LATITUDE,
+        LONGITUDE,
+    )
+
+    assert weather == {
+        "status": "unavailable",
+        "error": "Invalid weather response structure",
+    }
+
+    assert forecast == {
+        "status": "unavailable",
+        "error": "Invalid forecast response structure",
+    }
+
+
+@pytest.mark.asyncio
+async def test_combined_weather_missing_both_datasets(mock_http):
+    from app.clients.weather import get_weather_and_forecast
+
+    mock_json_response(mock_http, {})
+
+    weather, forecast = await get_weather_and_forecast(
+        LATITUDE,
+        LONGITUDE,
+    )
+
+    assert weather == {
+        "status": "unavailable",
+        "error": "Weather data missing from response",
+    }
+
+    assert forecast == {
+        "status": "unavailable",
+        "error": "Daily forecast data missing from response",
+    }

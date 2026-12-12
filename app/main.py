@@ -8,7 +8,11 @@ from app.clients.geocoding import (
     search_locations,
     get_location_by_id,
 )
-from app.clients.weather import get_weather, get_daily_forecast
+from app.clients.weather import (
+    get_weather,
+    get_daily_forecast,
+    get_weather_and_forecast,
+)
 from app.clients.air_quality import get_air_quality
 from app.services.summary import build_summary
 from app.models.snapshot import (
@@ -273,20 +277,20 @@ async def community_snapshot(
         )
 
     # Retrieve environmental data concurrently.
-    weather_data, air_quality_data, forecast_data = await asyncio.gather(
-        get_weather(
+    # Weather and forecast share one upstream HTTP request.
+    weather_result, air_quality_data = await asyncio.gather(
+        get_weather_and_forecast(
             coordinates["latitude"],
-            coordinates["longitude"]
+            coordinates["longitude"],
         ),
         get_air_quality(
             coordinates["latitude"],
-            coordinates["longitude"]
-        ),
-        get_daily_forecast(
-            coordinates["latitude"],
-            coordinates["longitude"]
+            coordinates["longitude"],
         ),
     )
+
+    # Preserve independent logical weather and forecast datasets.
+    weather_data, forecast_data = weather_result
 
     # Calculate service availability.
     services_available = sum(

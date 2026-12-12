@@ -130,6 +130,13 @@ def mocked_services(monkeypatch):
         ),
     }
 
+    services["get_weather_and_forecast"] = AsyncMock(
+        return_value=(
+            services["get_weather"].return_value,
+            services["get_daily_forecast"].return_value,
+        )
+    )
+
     for service_name, mock in services.items():
 
         monkeypatch.setattr(
@@ -151,15 +158,17 @@ def assert_environmental_coordinates(
     """
 
     for service_name in (
-        "get_weather",
+        "get_weather_and_forecast",
         "get_air_quality",
-        "get_daily_forecast",
     ):
 
         services[service_name].assert_awaited_once_with(
             latitude,
             longitude,
         )
+
+    services["get_weather"].assert_not_called()
+    services["get_daily_forecast"].assert_not_called()
 
 
 def assert_no_environmental_calls(services):
@@ -169,6 +178,7 @@ def assert_no_environmental_calls(services):
     """
 
     for service_name in (
+        "get_weather_and_forecast",
         "get_weather",
         "get_air_quality",
         "get_daily_forecast",
