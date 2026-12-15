@@ -1,181 +1,389 @@
-# BC Community Intelligence Platform
 
-A Python/FastAPI automation project that integrates multiple external APIs into a single workflow, validates and normalizes the returned data, executes independent API calls concurrently, handles partial service failures gracefully, and produces a summarized community snapshot.
+# Community Compass
 
-## Problem
+### Intelligent community discovery and environmental insights across Canada
 
-Community information is often spread across separate services. This project demonstrates how multiple APIs can be orchestrated into one product so a user can request a city and receive consolidated location, weather, and air-quality information in a single response.
+Community Compass is a full-stack application that helps users explore Canadian communities through geographic search, current weather conditions, air-quality measurements and seven-day temperature forecasts.
 
-## Architecture
+The platform combines multiple external data sources into a unified, validated environmental snapshot through an asynchronous and resilient backend architecture.
 
-```text
-User Request
-    ↓
-FastAPI Endpoint
-    ↓
-Geocoding API
-    ↓
-Latitude / Longitude
-    ↓
-┌─────────────────┐
-│                 │
-Weather API   Air Quality API
-│                 │
-└────────┬────────┘
-         ↓
-Concurrent Aggregation
-         ↓
-Pydantic Validation
-         ↓
-Summary Generation
-         ↓
-Unified JSON Response
-```
+Developed by Ashton Majachani.
 
-## APIs Used
+## Project Overview
 
-* Open-Meteo Geocoding API
-* Open-Meteo Weather API
-* Open-Meteo Air Quality API
+Community information is often distributed across independent services. Community Compass consolidates these services into a single application, allowing users to discover communities and understand their environmental conditions without navigating multiple platforms.
+
+Originally developed as a Python automation and multi-API orchestration project, Community Compass has evolved into a full-stack application with intelligent geographic discovery, defensive data validation, automated quality gates and operational resilience.
 
 ## Key Features
 
-* Multi-API orchestration
-* Asynchronous HTTP requests using `httpx`
-* Concurrent downstream API execution using `asyncio.gather()`
-* Pydantic data validation
-* Structured error handling
-* Graceful degradation when an upstream service fails
-* Execution-time benchmarking
-* Human-readable summary generation
-* Automated testing with Pytest
-* FastAPI Swagger/OpenAPI documentation
+### Intelligent Geographic Discovery
 
-## Performance
+- Search for communities across Canada.
+- Disambiguate locations using provincial and regional information.
+- Resolve locations using unique geographic identifiers.
+- Support misspelled community names through local fuzzy-search fallback.
+- Preserve recent searches across browser sessions.
 
-The original implementation called the downstream APIs sequentially.
+### Environmental Intelligence
 
-Five sequential runs produced an average response time of approximately:
+- Current temperature, wind speed and weather conditions.
+- Air-quality measurements and European Air Quality Index.
+- Seven-day daily maximum temperature visualization.
+- Automatically generated environmental summaries.
+- Graceful presentation of unavailable environmental data.
 
-```text
-3.319 seconds
+### Reliability and Performance
+
+- Asynchronous API integration using HTTPX.
+- Concurrent environmental retrieval using asyncio.
+- Consolidated weather and forecast requests.
+- Independent validation of environmental datasets.
+- HTTP 429 rate-limit protection.
+- Upstream-aware cooldown management.
+- Structured operational logging.
+- Graceful degradation during partial upstream failures.
+
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | React, TypeScript, Vite, Tailwind CSS |
+| Backend | Python, FastAPI, Pydantic |
+| HTTP integration | HTTPX, asyncio |
+| Geographic search | Open-Meteo, GeoNames, RapidFuzz |
+| Backend testing | Pytest, pytest-asyncio, Coverage.py |
+| Frontend testing | Vitest, Testing Library |
+| Continuous integration | GitHub Actions |
+| Frontend hosting | Vercel |
+| Backend hosting | Render |
+
+## System Architecture
+
+```mermaid
+flowchart TD
+    U[User] --> F[React Frontend]
+
+    F -->|Location search| G[FastAPI Search Endpoint]
+    G --> O[Open-Meteo Geocoding]
+    O --> P{Primary search outcome}
+
+    P -->|Matches found| R[Location Suggestions]
+    P -->|No matches| L[Local GeoNames Fuzzy Search]
+    P -->|Upstream error| X[Search Error Response]
+    L --> R
+
+    R --> F
+    X --> F
+
+    F -->|Selected geographic ID| B[FastAPI Snapshot Endpoint]
+    B --> C[Resolve Geographic Coordinates]
+    C --> E[Concurrent Environmental Orchestration]
+
+    E --> W[Combined Weather and Forecast Client]
+    E --> A[Air Quality Client]
+
+    W --> K{Cooldown active?}
+    K -->|No| M[Open-Meteo Weather API]
+    K -->|Yes| N[Weather and Forecast Unavailable]
+
+    A --> Q[Open-Meteo Air Quality API]
+
+    M --> V[Independent Dataset Validation]
+    N --> V
+    Q --> V
+
+    V --> S[Environmental Summary Generation]
+    S --> J[Unified Community Snapshot]
+    J --> F
 ```
 
-After refactoring the independent weather and air-quality requests to execute concurrently using `asyncio.gather()`, five runs averaged:
+Geographic resolution establishes the location identity and coordinates before environmental retrieval begins.
 
-```text
-2.621 seconds
-```
+Current weather and seven-day forecast data are retrieved through a combined upstream request. Air-quality retrieval executes concurrently as an independent operation.
 
-This reduced end-to-end response time by approximately 21%.
+The resulting datasets are validated and normalized before being assembled into a unified response.
 
-Geocoding remains sequential because the downstream APIs depend on the latitude and longitude returned by that service.
+## Engineering Performance
 
-## Reliability
+### Initial Concurrency Optimization
 
-Each external API client handles:
+The original implementation retrieved environmental information sequentially.
 
-* request timeouts
-* HTTP errors
-* network failures
-* missing response data
+| Architecture | Mean response time |
+|---|---:|
+| Sequential retrieval | 3.319 seconds |
+| Concurrent retrieval | 2.621 seconds |
 
-If one downstream service fails, the application still returns useful information from the remaining service rather than failing the entire workflow.
+The initial refactoring reduced measured response time by approximately 21% across five runs per architecture.
 
-## Validation
+### Environmental Request Consolidation
 
-Pydantic models define and validate the internal data contract for:
+The subsequent architecture combines current weather and forecast retrieval into a single HTTP request.
 
-* location data
-* weather data
-* air-quality data
-* execution metadata
-* the final community snapshot
+| Metric | Previous | Optimized |
+|---|---:|---:|
+| Weather requests per snapshot | 2 | 1 |
+| Air-quality requests per snapshot | 1 | 1 |
+| Total environmental requests | 3 | 2 |
+| Logical environmental datasets | 3 | 3 |
 
-## Testing
+This represents:
 
-The project includes automated Pytest coverage for:
+- 50% fewer weather HTTP requests.
+- 33.33% fewer environmental HTTP requests.
+- No reduction in logical environmental datasets.
 
-* valid model creation
-* invalid data rejection
-* invalid status values
-* negative execution times
-* health endpoint behaviour
-* location-not-found responses
-* successful community snapshots
-* partial upstream service failures
+### Controlled Architecture Benchmark
 
-Run tests with:
+| Metric | Previous | Optimized |
+|---|---:|---:|
+| Local median latency | 0.334 ms | 0.249 ms |
+| Local P95 latency | 0.421 ms | 0.269 ms |
+| Simulated network median | 103.240 ms | 103.179 ms |
+
+The controlled benchmark recorded a 25.59% reduction in median local processing latency.
+
+These measurements use deterministic mocked upstream responses and are not production latency guarantees. Request-count reductions do not necessarily represent equivalent provider-weighted quota savings.
+
+See [Architecture Benchmarks](benchmarks/README.md) for methodology, reproduction instructions and limitations.
+
+## Reliability and Operational Resilience
+
+External services can experience network failures, timeouts, invalid responses and rate limiting.
+
+Community Compass handles these conditions through:
+
+- Explicit HTTP request timeouts.
+- Structured error handling.
+- Independent environmental validation.
+- Partial-service availability reporting.
+- Defensive frontend rendering.
+- Process-local weather cooldown protection.
+- Operational logging for upstream failures and recovery.
+
+When the weather provider returns HTTP 429, the application activates a cooldown based on supported upstream rate-limit headers or a default fallback duration.
+
+Subsequent weather requests are suppressed during the cooldown. Independent services remain available where possible.
+
+Weather retrieval resumes when a subsequent request arrives after the cooldown expires.
+
+This behaviour was verified in the deployed staging environment during an actual upstream rate-limit incident.
+
+## Quality Assurance
+
+The V2 development baseline includes:
+
+| Test suite | Passing tests | Measured coverage |
+|---|---:|---:|
+| Backend | 943 | 100% |
+| Frontend | 769 | 100% |
+| Total | 1,712 | |
+
+Backend coverage includes statements and branches. Frontend coverage includes statements, branches, functions and lines within the configured coverage scope.
+
+GitHub Actions enforces backend and frontend quality gates, including automated testing, coverage thresholds, dependency checks, type checking, linting and production build verification.
+
+Measured coverage does not guarantee the absence of defects.
+
+## Getting Started
+
+### Prerequisites
+
+- Git
+- Python 3.14.10
+- Node.js 26.13.1
+- npm 11.20.0
+
+Version configuration is maintained in the repository.
+
+### Clone the Repository
 
 ```bash
-python -m pytest -v
+git clone https://github.com/TonyTNP/BC-Community-Intelligence.git
+
+cd BC-Community-Intelligence
 ```
 
-## Run Locally
-
-Install dependencies:
+### Backend Setup
 
 ```bash
-python -m pip install -r requirements.txt
-```
+python -m venv .venv
 
-Start the application:
+source .venv/bin/activate
 
-```bash
+python -m pip install -r requirements-dev.txt
+
 python -m uvicorn app.main:app --reload
 ```
 
-Open the interactive API documentation:
+The backend is available at:
 
-```text
+http://127.0.0.1:8000
+
+Interactive API documentation:
+
 http://127.0.0.1:8000/docs
+
+### Frontend Setup
+
+Open a second terminal from the repository root.
+
+```bash
+cd frontend
+
+npm ci
+
+VITE_API_BASE_URL=http://127.0.0.1:8000 npm run dev
 ```
 
-## Example Request
+Open:
 
-```text
-GET /community-snapshot?city=Victoria
+http://localhost:5173
+
+## API Endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | / | API entry point |
+| GET | /health | Service health |
+| GET | /locations/search | Geographic discovery |
+| GET | /location | Location resolution |
+| GET | /weather | Current weather |
+| GET | /forecast | Temperature forecast |
+| GET | /community-snapshot | Consolidated environmental snapshot |
+
+### Geographic Search
+
+```bash
+curl "http://127.0.0.1:8000/locations/search?q=Vancouver&limit=10"
 ```
 
-## Example Response
+### Community Snapshot
 
-```json
-{
-  "location": {
-    "city": "Victoria",
-    "latitude": 48.4359,
-    "longitude": -123.35155,
-    "country": "Canada"
-  },
-  "weather": {
-    "status": "available",
-    "temperature_c": 14.4,
-    "wind_speed_kmh": 10.3,
-    "weather_code": 3
-  },
-  "air_quality": {
-    "status": "available",
-    "pm10": 6.7,
-    "pm2_5": 5.7,
-    "carbon_monoxide": 103.0,
-    "european_aqi": 21.0
-  },
-  "execution": {
-    "mode": "concurrent",
-    "duration_seconds": 2.621,
-    "services_requested": 2,
-    "services_available": 2
-  },
-  "summary": "Victoria currently has a temperature of 14.4°C with winds around 10.3 km/h. Air quality is currently fair with an AQI of 21."
-}
+```bash
+curl "http://127.0.0.1:8000/community-snapshot?location_id=6173331"
 ```
 
-## Future Improvements
+The snapshot endpoint also supports city-based lookup.
 
-* Connection pooling with a shared HTTP client
-* Retry logic with exponential backoff
-* Structured logging and monitoring
-* Caching
-* Docker deployment
-* Authentication or API gateway
-* Additional BC government and public-service data sources
+```bash
+curl "http://127.0.0.1:8000/community-snapshot?city=Victoria"
+```
+
+A snapshot response includes:
+
+- Geographic identity and coordinates.
+- Current weather.
+- Air-quality measurements.
+- Seven-day temperature forecast.
+- Execution metadata.
+- Environmental summary.
+
+An HTTP 200 response may contain partially unavailable environmental datasets. Consumers should inspect each dataset's availability status.
+
+## Running Tests
+
+### Backend
+
+From the repository root:
+
+```bash
+source .venv/bin/activate
+
+python -m pytest --cov=app --cov-report=term-missing
+```
+
+### Frontend
+
+```bash
+cd frontend
+
+npm ci
+
+npm run typecheck
+
+npm run lint
+
+npm run test:coverage
+
+npm run build
+```
+
+## Operational Logging
+
+To start the backend with the diagnostic logging configuration:
+
+```bash
+python -m uvicorn app.main:app \
+  --host 127.0.0.1 \
+  --port 8000 \
+  --log-config logging.json
+```
+
+Weather-client events distinguish upstream success, rate limiting, cooldown activation, suppressed requests, timeouts and other request failures.
+
+## Deployment
+
+Community Compass uses separate staging and production environments.
+
+- Vercel hosts the frontend.
+- Render hosts the FastAPI backend.
+- GitHub Actions provides automated quality verification.
+- Environment variables configure API connectivity and authorized frontend origins.
+
+Frontend and backend integration is verified in staging before production release.
+
+## Data Sources and Attribution
+
+Environmental and geocoding data are provided by [Open-Meteo](https://open-meteo.com/).
+
+The local geographic search dataset is derived from [GeoNames](https://www.geonames.org/).
+
+These data sources are distributed under the [Creative Commons Attribution 4.0 International licence](https://creativecommons.org/licenses/by/4.0/).
+
+Community Compass transforms source data through geographic filtering, normalization, validation, aggregation and visualization.
+
+The hosted Open-Meteo free API is subject to non-commercial usage restrictions and provider rate limits.
+
+See the [Open-Meteo Terms of Use](https://open-meteo.com/en/terms) and [GeoNames Terms and Conditions](https://www.geonames.org/export/).
+
+## Known Limitations
+
+- External API availability and quotas can affect environmental data retrieval.
+- Weather cooldown state is local to the backend process.
+- Free hosting infrastructure may introduce cold-start latency.
+- Geographic fallback data requires periodic updates.
+- European AQI is not equivalent to the Canadian Air Quality Health Index.
+- Environmental information is informational and should not replace official weather warnings or public-health guidance.
+
+## Future Roadmap
+
+- Shared HTTP connection pooling.
+- Caching and data freshness management.
+- Advanced API resilience and request coordination.
+- Expanded environmental measurements.
+- Enhanced dashboard visualization.
+- Community comparisons.
+- Saved communities and geographic visualization.
+- Progressive Web App capabilities.
+
+## Author
+
+**Ashton Majachani**
+
+Software Engineering, University of Victoria
+
+GitHub: [TonyTNP](https://github.com/TonyTNP)
+
+## Documentation
+
+| Document | Description |
+|---|---|
+| [System Architecture](docs/ARCHITECTURE.md) | Architecture and engineering decisions |
+| [Deployment Runbook](docs/DEPLOYMENT.md) | Deployment, diagnostics and rollback |
+| [Data Attribution](docs/ATTRIBUTION.md) | Third-party data sources and usage |
+| [Performance Benchmarks](benchmarks/README.md) | Benchmark methodology and results |
+| [Frontend Guide](frontend/README.md) | Frontend development and testing |
+| [Changelog](CHANGELOG.md) | Application release history |
+| [Weather Rate-Limit Incident](docs/incidents/2026-12-12-weather-rate-limit.md) | Operational failure, mitigation and recovery |

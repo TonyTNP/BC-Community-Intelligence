@@ -1,0 +1,256 @@
+.location-autocomplete {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+
+.location-search-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.location-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 100;
+
+  background: #ffffff;
+  border: 1px solid #dce7df;
+  border-radius: 14px;
+
+  box-shadow:
+    0 12px 32px rgba(24, 76, 54, 0.12);
+
+  max-height: 360px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  color: #184c36;
+}
+
+.location-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.location-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  padding: 13px 16px;
+
+  cursor: pointer;
+  text-align: left;
+
+  border-bottom: 1px solid #edf2ee;
+
+  transition: background-color 0.15s ease;
+}
+
+.location-option:last-child {
+  border-bottom: none;
+}
+
+.location-option:hover,
+.location-option.active {
+  background: #edf7ef;
+}
+
+.location-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+
+  background: #e7f3eb;
+  border-radius: 10px;
+
+  font-size: 16px;
+}
+
+.location-option-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.location-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: #184c36;
+}
+
+.location-region {
+  font-size: 12px;
+  color: #61766a;
+  overflow-wrap: anywhere;
+}
+
+.location-select-arrow {
+  font-size: 18px;
+  color: #7b9585;
+}
+
+.location-status {
+  padding: 16px;
+  font-size: 14px;
+  color: #61766a;
+  text-align: left;
+}
+
+.location-error {
+  color: #b42318;
+  background: #fff5f5;
+}
+
+@media (max-width: 600px) {
+  .location-dropdown {
+    max-height: 280px;
+  }
+
+  .location-option {
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .location-region {
+    font-size: 11px;
+  }
+}
+
+/* ==========================================
+   INTELLIGENT SEARCH STRATEGY HEADER
+   ========================================== */
+
+.location-search-header {
+  padding: 14px 16px;
+
+  background: #f6faf7;
+  border-bottom: 1px solid #e0ebe3;
+
+  text-align: left;
+}
+
+.location-search-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  font-size: 14px;
+  font-weight: 700;
+
+  color: #184c36;
+}
+
+.location-search-description {
+  margin: 6px 0 0;
+
+  font-size: 12px;
+  line-height: 1.5;
+
+  color: #526b5b;
+}
+
+.location-result-count {
+  display: block;
+  margin-top: 6px;
+
+  font-size: 11px;
+  font-weight: 500;
+
+  color: #61766a;
+}
+
+
+/* ==========================================
+   FUZZY SEARCH PRESENTATION
+   ========================================== */
+
+.fuzzy-search-header {
+  background: #edf8f0;
+  border-bottom: 1px solid #cce5d3;
+  border-left: 3px solid #279b75;
+}
+
+.fuzzy-search-header .location-search-heading {
+  color: #176b4d;
+}
+
+.fuzzy-search-header .location-search-description {
+  color: #426b50;
+}
+
+
+/* ==========================================
+   RESPONSIVE INTELLIGENT SEARCH
+   ========================================== */
+
+@media (max-width: 600px) {
+
+  .location-search-header {
+    padding: 12px;
+  }
+
+  .location-search-heading {
+    font-size: 13px;
+  }
+
+  .location-search-description {
+    font-size: 11px;
+  }
+
+}
+
+/* ==========================================
+   ADVANCED GEOGRAPHIC DISAMBIGUATION
+   ========================================== */
+
+.location-geographic-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  margin-top: 4px;
+  padding-top: 6px;
+
+  border-top: 1px dashed #dce7df;
+}
+
+.location-feature-type {
+  font-size: 12px;
+  font-weight: 600;
+  color: #176b4d;
+}
+
+.location-coordinates {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: #61766a;
+}
+
+.location-geographic-id {
+  font-size: 10px;
+  color: #61766a;
+}
+
+@media (max-width: 600px) {
+
+  .location-feature-type {
+    font-size: 11px;
+  }
+
+  .location-coordinates {
+    font-size: 10px;
+  }
+
+}

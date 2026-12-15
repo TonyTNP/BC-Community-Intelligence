@@ -489,3 +489,39 @@ h1 {
   font-size: 0.75rem;
   color: #8b9a93;
 }
+
+
+/* ========================================
+   DATA PROVIDER ATTRIBUTION
+   ======================================== */
+
+.dashboard-footer .data-attribution {
+  color: #52645d;
+  font-size: 0.82rem;
+}
+
+.data-attribution a {
+  color: #23664f;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.data-attribution a:hover {
+  color: #174c3a;
+}
+
+.data-attribution a:focus-visible {
+  outline: 2px solid #23664f;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.dashboard-footer .data-transformation {
+  color: #52645d;
+  font-size: 0.78rem;
+}
+
+.dashboard-footer .developer-credit {
+  margin-top: 20px;
+}

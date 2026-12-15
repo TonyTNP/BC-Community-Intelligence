@@ -4,10 +4,13 @@ from pydantic import BaseModel, Field
 
 
 class LocationData(BaseModel):
+    id: int | None = Field(default=None, gt=0)
     city: str
     latitude: float
     longitude: float
     country: str | None = None
+    province: str | None = None
+    region: str | None = None
 
 
 class WeatherData(BaseModel):

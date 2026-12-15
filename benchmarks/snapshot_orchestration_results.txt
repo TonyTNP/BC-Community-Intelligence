@@ -1,0 +1,52 @@
+
+====================================================================
+SCENARIO 1: Local processing overhead
+====================================================================
+Simulated HTTP delay: 0 ms
+Warm-up runs per architecture: 5
+Measured runs per architecture: 30
+
+Metric                                    Original       Optimized
+------------------------------------------------------------------
+Mean latency (ms)                            0.345           0.253
+Median latency (ms)                          0.334           0.249
+Minimum latency (ms)                         0.320           0.238
+Maximum latency (ms)                         0.487           0.349
+P95 latency (ms)                             0.421           0.269
+Standard deviation (ms)                      0.038           0.020
+Total HTTP requests                             90              60
+Weather HTTP requests                           60              30
+Air-quality HTTP requests                       30              30
+
+Median latency reduction: 25.59%
+HTTP request reduction: 33.33%
+PASS: Identical logical datasets
+PASS: Expected HTTP request counts
+PASS: No live external network requests
+
+====================================================================
+SCENARIO 2: Simulated network latency
+====================================================================
+Simulated HTTP delay: 100 ms
+Warm-up runs per architecture: 5
+Measured runs per architecture: 30
+
+Metric                                    Original       Optimized
+------------------------------------------------------------------
+Mean latency (ms)                          103.149         103.009
+Median latency (ms)                        103.240         103.179
+Minimum latency (ms)                       102.354         101.798
+Maximum latency (ms)                       103.581         103.470
+P95 latency (ms)                           103.514         103.348
+Standard deviation (ms)                      0.331           0.384
+Total HTTP requests                             90              60
+Weather HTTP requests                           60              30
+Air-quality HTTP requests                       30              30
+
+Median latency reduction: 0.06%
+HTTP request reduction: 33.33%
+PASS: Identical logical datasets
+PASS: Expected HTTP request counts
+PASS: No live external network requests
+
+All benchmark assertions passed.
