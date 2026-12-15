@@ -725,32 +725,86 @@ export default function App() {
               </p>
             )}
 
-            {/* DATA ATTRIBUTION AND DEVELOPER CREDIT */}
 
-            <footer className="dashboard-footer">
-              <p>
-                Environmental data provided by Open-Meteo.
-                Information is subject to updates.
-              </p>
 
-              <p className="developer-credit">
-                Designed &amp; developed by{" "}
-
-                <a
-                  href="https://github.com/TonyTNP"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Ashton Majachani
-                </a>
-              </p>
-
-              <p className="copyright">
-                © {new Date().getFullYear()} Community Compass
-              </p>
-            </footer>
           </>
         )}
+
+        {/* DATA ATTRIBUTION AND DEVELOPER CREDIT */}
+
+
+        <footer className="dashboard-footer">
+          <p>
+            Environmental data provided by Open-Meteo.
+            Information is subject to updates.
+          </p>
+
+          <p className="data-attribution">
+            Weather and environmental data:{" "}
+            <a
+              href="https://open-meteo.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open-Meteo
+            </a>
+          </p>
+
+          <p className="data-attribution">
+            Air-quality data:{" "}
+            <a
+              href="https://atmosphere.copernicus.eu/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              CAMS ENSEMBLE
+            </a>
+            {" "}via Open-Meteo.
+          </p>
+
+          <p className="data-attribution">
+            Geographic data:{" "}
+            <a
+              href="https://www.geonames.org/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GeoNames
+            </a>
+          </p>
+
+          <p className="data-attribution">
+            Data licensed under{" "}
+            <a
+              href="https://creativecommons.org/licenses/by/4.0/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              CC BY 4.0
+            </a>
+            .
+          </p>
+
+          <p className="data-transformation">
+            Data filtered, validated, aggregated and visualized by Community Compass.
+          </p>
+
+          <p className="developer-credit">
+            Designed &amp; developed by{" "}
+
+            <a
+              href="https://github.com/TonyTNP"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Ashton Majachani
+            </a>
+          </p>
+
+          <p className="copyright">
+            © {new Date().getFullYear()} Community Compass
+          </p>
+        </footer>
       </main>
     </div>
   );

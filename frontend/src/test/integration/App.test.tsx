@@ -916,6 +916,124 @@ describe("App environmental dashboard", () => {
   });
 
 
+  it("displays data attribution before a community is explored", () => {
+
+    render(<App />);
+
+    expect(
+      screen.getByRole("link", {
+        name: "GeoNames",
+      })
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("link", {
+        name: "Open-Meteo",
+      })
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("link", {
+        name: "CAMS ENSEMBLE",
+      })
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("link", {
+        name: "CC BY 4.0",
+      })
+    ).toBeInTheDocument();
+
+  });
+
+
+  it("provides a link to the Open-Meteo data provider", async () => {
+
+    render(<App />);
+
+    await exploreVancouver();
+
+    expect(
+      screen.getByRole("link", {
+        name: "Open-Meteo",
+      })
+    ).toHaveAttribute(
+      "href",
+      "https://open-meteo.com/"
+    );
+
+  });
+
+
+  it("provides CAMS ENSEMBLE air quality attribution", async () => {
+
+    render(<App />);
+
+    await exploreVancouver();
+
+    expect(
+      screen.getByRole("link", {
+        name: "CAMS ENSEMBLE",
+      })
+    ).toHaveAttribute(
+      "href",
+      "https://atmosphere.copernicus.eu/"
+    );
+
+  });
+
+
+  it("provides GeoNames geographic data attribution", async () => {
+
+    render(<App />);
+
+    await exploreVancouver();
+
+    expect(
+      screen.getByRole("link", {
+        name: "GeoNames",
+      })
+    ).toHaveAttribute(
+      "href",
+      "https://www.geonames.org/"
+    );
+
+  });
+
+
+  it("provides the Creative Commons data licence link", async () => {
+
+    render(<App />);
+
+    await exploreVancouver();
+
+    expect(
+      screen.getByRole("link", {
+        name: "CC BY 4.0",
+      })
+    ).toHaveAttribute(
+      "href",
+      "https://creativecommons.org/licenses/by/4.0/"
+    );
+
+  });
+
+
+  it("discloses environmental and geographic data transformations", async () => {
+
+    render(<App />);
+
+    await exploreVancouver();
+
+    expect(
+      screen.getByText(
+        "Data filtered, validated, aggregated and visualized by Community Compass."
+      )
+    ).toBeInTheDocument();
+
+  });
+
+
   it("preserves the developer attribution link", async () => {
 
     render(<App />);
